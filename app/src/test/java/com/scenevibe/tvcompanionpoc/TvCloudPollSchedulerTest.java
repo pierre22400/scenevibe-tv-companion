@@ -1,8 +1,13 @@
 package com.scenevibe.tvcompanionpoc;
 
-import com.sun.net.httpserver.HttpServer;
-import java.net.InetSocketAddress;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongConsumer;
 import org.junit.Test;
@@ -41,20 +46,20 @@ public final class TvCloudPollSchedulerTest {
     /** Counts actual HTTP exchanges before standby, through a virtual day, and on wake. */
     @Test public void threeReceiversStaySilentForVirtualDayAndWakeExactlyOnce() throws Exception {
         AtomicInteger requests = new AtomicInteger();
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/poll", exchange -> {
-            requests.incrementAndGet();
-            exchange.sendResponseHeaders(204, -1);
-            exchange.close();
-        });
-        server.start();
         Clock clock = new Clock();
-        try (TvCloudPollScheduler schedule = new TvCloudPollScheduler(clock)) {
-            URI endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/poll");
+        try (ServerSocket server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+             TvCloudPollScheduler schedule = new TvCloudPollScheduler(clock)) {
+            Thread receiver = new Thread(() -> servePolls(server, requests), "resource001b-loopback");
+            receiver.setDaemon(true);
+            receiver.start();
+            URI endpoint = URI.create("http://127.0.0.1:" + server.getLocalPort() + "/poll");
             for (int i = 0; i < 3; i++) schedule.register(done -> {
                 try {
                     schedule.gate().requireNetwork();
-                    try (java.io.InputStream reply = endpoint.toURL().openStream()) {
+                    java.net.URLConnection connection = endpoint.toURL().openConnection();
+                    connection.setConnectTimeout(2_000);
+                    connection.setReadTimeout(2_000);
+                    try (java.io.InputStream reply = connection.getInputStream()) {
                         assertEquals(-1, reply.read());
                     }
                 } catch (Exception failure) { throw new AssertionError(failure); }
@@ -74,7 +79,25 @@ public final class TvCloudPollSchedulerTest {
             assertEquals(6, requests.get());
             clock.advance(1);
             assertEquals(9, requests.get());
-        } finally { server.stop(0); }
+        }
+    }
+
+    /** Uses the common Java/Android networking surface, without JDK-specific HTTP modules. */
+    private static void servePolls(ServerSocket server, AtomicInteger requests) {
+        while (!server.isClosed()) {
+            try (Socket socket = server.accept()) {
+                socket.setSoTimeout(2_000);
+                BufferedReader read = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                if (!"GET /poll HTTP/1.1".equals(read.readLine())) return;
+                String line;
+                while ((line = read.readLine()) != null && !line.isEmpty()) { /* Discard fixture headers. */ }
+                requests.incrementAndGet();
+                socket.getOutputStream().write("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
+                        .getBytes(StandardCharsets.US_ASCII));
+            } catch (IOException stopped) {
+                if (!server.isClosed()) throw new AssertionError(stopped);
+            }
+        }
     }
 
     /** Distinguishes late completion of an admitted request from a new exchange. */
