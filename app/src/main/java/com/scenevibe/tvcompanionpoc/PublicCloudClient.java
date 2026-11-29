@@ -33,6 +33,16 @@ final class PublicCloudClient {
     }
     private final TvFirst008State state;
     private final Transport transport;
+    private volatile TvCloudGate gate = TvCloudGate.UNRESTRICTED;
+
+    /** Shares admission with the owning service without changing transport credentials. */
+    void useGate(TvCloudGate gate) { this.gate = gate; }
+
+    /** Separately admits each HTTP operation, including blocks and receipts. */
+    private byte[] request(String action, JSONObject body, String token) throws Exception {
+        gate.requireNetwork();
+        return transport.request(action, body, token);
+    }
 
     /** Réutilise l'identité chiffrée 008 dans son namespace public dédié. */
     PublicCloudClient(TvFirst008State state,Transport transport){this.state=state;this.transport=transport;}
@@ -91,14 +101,14 @@ final class PublicCloudClient {
     byte[] bytes(String action,JSONObject extra) throws Exception {
         JSONObject id=identity();if(id==null)throw new IllegalStateException("PUBLIC_PAIR_REQUIRED");
         JSONObject body=new JSONObject(extra.toString()).put("deviceId",id.getString("deviceId")).put("generation",id.getString("generation"));
-        return transport.request(action,body,state.token(id));
+        return request(action,body,state.token(id));
     }
     /** Décode strictement les réponses de contrôle, séparément des paquets et des MP3. */
     JSONObject json(String action,JSONObject extra) throws Exception {return new JSONObject(TvFirst008Wire.utf8(bytes(action,extra)));}
     /** Démarre/reprend le même challenge chiffré jusqu'à son expiration explicite. */
     JSONObject challenge() throws Exception {
         JSONObject value=state.challenge("new");JSONObject body=new JSONObject(value.toString()).put("profile",TvFirst008Wire.PROFILE).put("challengeSecret",state.challengeSecret(value));
-        JSONObject result=new JSONObject(TvFirst008Wire.utf8(transport.request("challenge",body,null)));
+        JSONObject result=new JSONObject(TvFirst008Wire.utf8(request("challenge",body,null)));
         if(!value.getString("challengeId").equals(result.optString("challengeId")) || !result.optString("userCode").matches("[0-9]{6}"))throw new IllegalArgumentException("PUBLIC_CHALLENGE_REFUSED");
         state.write("displayChallenge",result);return result;
     }
@@ -113,7 +123,7 @@ final class PublicCloudClient {
     boolean browserClaimed(JSONObject pending) throws Exception {
         JSONObject request=new JSONObject().put("challengeId",pending.getString("challengeId"))
                 .put("challengeSecret",pending.getString("challengeSecret"));
-        JSONObject result=new JSONObject(TvFirst008Wire.utf8(transport.request("challenge-status",request,null)));
+        JSONObject result=new JSONObject(TvFirst008Wire.utf8(request("challenge-status",request,null)));
         if(!"claimed".equals(result.optString("status")))return false;
         JSONObject current=identity();
         if(current==null || !current.getString("deviceId").equals(result.optString("deviceId"))
@@ -125,7 +135,7 @@ final class PublicCloudClient {
     boolean finishChallenge() throws Exception {
         JSONObject c=state.read("challenge");if(c==null)return identity()!=null;
         JSONObject body=new JSONObject().put("challengeId",c.getString("challengeId")).put("challengeSecret",state.challengeSecret(c));
-        JSONObject result=new JSONObject(TvFirst008Wire.utf8(transport.request("challenge-status",body,null)));
+        JSONObject result=new JSONObject(TvFirst008Wire.utf8(request("challenge-status",body,null)));
         if("expired".equals(result.optString("status"))){state.write("challenge",null);state.write("displayChallenge",null);return false;}
         if(!"claimed".equals(result.optString("status")))return false;
         state.claimed(result);state.write("publicGrant",new JSONObject().put("expiresAt",result.getString("consentExpiresAt")));

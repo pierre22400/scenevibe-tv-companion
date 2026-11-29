@@ -44,7 +44,11 @@ final class PublicCompanionOwner implements AutoCloseable {
     private PublicRuntimeReference reference;
     private volatile long grantDeadline;
     private int failedPolls;
-    private boolean followUp;
+    private boolean followUp, activeReference, deliveryPending;
+    private TvCloudGate gate = TvCloudGate.UNRESTRICTED;
+    private TvCloudPollScheduler.Slot scheduledPoll;
+    private String associationDevice, associationGeneration;
+    private long associationCheckedAt = -1, associationWake = -1;
     private String qualificationStage = "idle";
 
     /** Trace une étape fermée sur le seul build debug du banc isolé, sans credential ni contenu. */
@@ -103,6 +107,36 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(BuildConfig.PUBLIC_VIEWER_001)worker.execute(this::tickViewer);
         else worker.scheduleWithFixedDelay(this::tick,0,1500,TimeUnit.MILLISECONDS);
     }
+    /** Inscrit les cycles Cloud sur le Looper du service et exécute le réseau sur le worker. */
+    void start(TvCloudPollScheduler scheduler) {
+        if (scheduler == null) { start(); return; }
+        if (scheduledPoll != null) return;
+        gate = scheduler.gate();
+        client.useGate(gate);
+        scheduledPoll = scheduler.register(complete -> {
+            if (closed) { complete.accept(TvCloudPollingPolicy.IDLE_MS); return; }
+            try {
+                worker.execute(() -> {
+                    try { tick(); }
+                    finally {
+                        long delay = coordinatedDelay();
+                        main.post(() -> complete.accept(delay));
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException stopped) {
+                complete.accept(TvCloudPollingPolicy.IDLE_MS);
+            }
+        });
+    }
+
+    /** Distingue réception active, code, suivi et repos sans changer la durée des grants. */
+    private long coordinatedDelay() {
+        if (failedPolls > 0) return TvCloudPollingPolicy.retryDelay(failedPolls);
+        if (!code.isEmpty()) return 1_500L;
+        if (followUp) return TvCloudPollingPolicy.PROGRESS_MS;
+        return activeReference || deliveryPending ? TvCloudPollingPolicy.ACTIVE_MS : TvCloudPollingPolicy.IDLE_MS;
+    }
+
     /** Réserve les polls courts au code et à la fin d'une préparation. */
     private void tickViewer(){
         tick();
@@ -115,12 +149,15 @@ final class PublicCompanionOwner implements AutoCloseable {
     /** Indique à l’écran si la TV peut autoriser un autre navigateur, sans consulter le réseau. */
     boolean canAddBrowser(){
         return BuildConfig.PUBLIC_VIEWER_001 && !historical && !closed && !revoked && grantDeadline>SystemClock.elapsedRealtime()
-                && code.isEmpty();
+                && gate.permitsNetwork() && code.isEmpty();
     }
     /** Lance un challenge explicite sur le worker propriétaire, en gardant la réception active. */
     void requestBrowserPairing(){
         if(closed)return;
-        try{worker.execute(this::openBrowserChallenge);}
+        try{worker.execute(() -> {
+            openBrowserChallenge();
+            if (scheduledPoll != null) main.post(scheduledPoll::requestNow);
+        });}
         catch(java.util.concurrent.RejectedExecutionException stopped){if(!closed)throw stopped;}
     }
     /** Le secret éphémère demeure en mémoire du worker et ne rejoint jamais l’écran. */
@@ -172,8 +209,11 @@ final class PublicCompanionOwner implements AutoCloseable {
     private synchronized void tick(){
         if(closed)return;
         followUp=false;
-        try{step();failedPolls=0;}catch(Exception refused){
-            failedPolls=Math.min(4,failedPolls+1);
+        deliveryPending=false;
+        try{step();failedPolls=0;}
+        catch(TvCloudGate.Suspended standby) { /* Admission resumes on the next native wake. */ }
+        catch(Exception refused){
+            failedPolls=Math.min(scheduledPoll==null?4:TvCloudPollingPolicy.MAX_FAILURES,failedPolls+1);
             String reason=refused.getMessage();
             qualificationTrace("retry stage=" + qualificationStage.split(" ", 2)[0] + " count=" + failedPolls
                     + " exception=" + refused.getClass().getSimpleName()
@@ -208,6 +248,26 @@ final class PublicCompanionOwner implements AutoCloseable {
         }
     }
 
+    /** Espace la lecture du bail sans retirer l'autorisation de chaque poll côté serveur. */
+    private void refreshAssociation(JSONObject identity) throws Exception {
+        String device = identity.getString("deviceId"), generation = identity.getString("generation");
+        long now = SystemClock.elapsedRealtime(), wake = gate.wakeCount();
+        if (scheduledPoll != null && !revoked && failedPolls == 0
+                && !TvCloudPollingPolicy.recheckAssociation(now, associationCheckedAt, grantDeadline,
+                    device.equals(associationDevice) && generation.equals(associationGeneration), wake == associationWake)) return;
+        qualificationTrace("association-request");
+        JSONObject association=client.json("association",new JSONObject());
+        qualificationTrace("association-response");
+        if(!identity.getString("deviceId").equals(association.optString("deviceId")) || !identity.getString("generation").equals(association.optString("generation")))throw new IllegalArgumentException("PUBLIC_ASSOCIATION_MISMATCH");
+        long remaining=Instant.parse(association.getString("consentExpiresAt")).toEpochMilli()-System.currentTimeMillis();
+        if(remaining<=0)throw new IllegalArgumentException("REVOKED");
+        grantDeadline=SystemClock.elapsedRealtime()+remaining;revoked=false;
+        associationCheckedAt=SystemClock.elapsedRealtime();
+        associationDevice=device;
+        associationGeneration=generation;
+        associationWake=wake;
+    }
+
     /** Revalide automatiquement possession et génération avant de traiter les commandes publiques. */
     private void step() throws Exception {
         if(closed)return;
@@ -219,13 +279,7 @@ final class PublicCompanionOwner implements AutoCloseable {
             else {revoked=true;status="Association historique indisponible.";}
             return;
         }
-        qualificationTrace("association-request");
-        JSONObject association=client.json("association",new JSONObject());
-        qualificationTrace("association-response");
-        if(!identity.getString("deviceId").equals(association.optString("deviceId")) || !identity.getString("generation").equals(association.optString("generation")))throw new IllegalArgumentException("PUBLIC_ASSOCIATION_MISMATCH");
-        long remaining=Instant.parse(association.getString("consentExpiresAt")).toEpochMilli()-System.currentTimeMillis();
-        if(remaining<=0)throw new IllegalArgumentException("REVOKED");
-        grantDeadline=SystemClock.elapsedRealtime()+remaining;revoked=false;
+        refreshAssociation(identity);
         checkBrowserPairing();
         if(viewerPreferences!=null)viewerPreferences.initialize(historical
                 ?identityState(context).read("publicPreferences"):commandMetadata.read("publicPreferences"));
@@ -245,7 +299,9 @@ final class PublicCompanionOwner implements AutoCloseable {
             invalidateReference();
             prepared=null;cachedEntry=null;publishLibrary();
         }
-        boolean validateForPlayback=reference!=null && reference.viewerPreferences!=null;
+        activeReference=reference!=null && (scheduledPoll==null ||
+                onMain(() -> reference.prepared.binding.command.equals(TvFirst009TextServiceOwner.publicCommand())));
+        boolean validateForPlayback=activeReference && reference.viewerPreferences!=null;
         // Le cache inactif est contrôlé sans doubler les contrôles de lecture déjà planifiés.
         boolean validateForLibrary=viewerPreferences!=null && (libraryCheckedAt<0
                 || SystemClock.elapsedRealtime()-libraryCheckedAt>=LIBRARY_RECHECK_MS);
@@ -284,6 +340,7 @@ final class PublicCompanionOwner implements AutoCloseable {
             else restorePreferences();
             return;
         }
+        deliveryPending=!"armed".equals(command.optString("state")) && !"cached".equals(command.optString("state"));
         PublicCatalogueCandidate.Binding binding=new PublicCatalogueCandidate.Binding(command,identity.getString("deviceId"),identity.getString("generation"),System.currentTimeMillis());
         qualificationTrace("selected " + binding.command);
         boolean supportsWait=polled.optBoolean("mediaWaitSupported",false);
@@ -448,6 +505,8 @@ final class PublicCompanionOwner implements AutoCloseable {
         try {
             client.validate(value.binding);
             observeCache(value,PublicLibraryEntry.State.VERIFIED);
+        } catch(TvCloudGate.Suspended standby) {
+            throw standby;
         } catch(Exception refused) {
             observeCache(value,cacheRefused(refused)?PublicLibraryEntry.State.UNAVAILABLE:PublicLibraryEntry.State.CHECKING);
             throw refused;

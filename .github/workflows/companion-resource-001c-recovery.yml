@@ -1,0 +1,58 @@
+name: Companion v43 recovery qualification
+on:
+  push:
+    branches: [work/scenevibe-cloud-resource-optimization-001b-recovery]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build and qualify reconstructed sources
+        run: |
+          set -euo pipefail
+          source qualification/cloud-resource001b/profile.sh
+          sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+          gradle --no-daemon --max-workers=2 -PscenevibeQualificationUnsigned=true assembleTvux002
+          cp app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk "$RUNNER_TEMP/v43-unsigned.apk"
+          gradle --no-daemon --max-workers=2 -PscenevibeTvUx002NativeQualification=true testTvux002UnitTest
+          cp "$RUNNER_TEMP/v43-unsigned.apk" app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 44272393247
+          github-token: ${{ github.token }}
+          name: scenevibe-companion-qr-browser-v42-m5
+          path: signed-input
+      - name: Sign the qualified private candidate with the historical certificate
+        env:
+          SCENEVIBE_ANDROID_KEYSTORE_BASE64: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_BASE64 }}
+          SCENEVIBE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_PASSWORD }}
+          SCENEVIBE_ANDROID_KEY_ALIAS: ${{ secrets.SCENEVIBE_ANDROID_KEY_ALIAS }}
+          SCENEVIBE_ANDROID_KEY_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEY_PASSWORD }}
+        run: bash qualification/cloud-resource001b/sign.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scenevibe-companion-v43-001c-recovery-qualification
+          path: m5-proof/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenevibe-companion-v43-001c-jvm-results
+          path: app/build/test-results/testTvux002UnitTest/
+          retention-days: 30

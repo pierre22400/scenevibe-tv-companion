@@ -5,7 +5,10 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -72,6 +75,24 @@ public final class PublicCompanionService extends Service {
         }catch(RuntimeException unavailable){android.util.Log.i("SceneVibePublic","STUDIO_Q2_RECEIVER_START_UNAVAILABLE");}
     }
 
+    private TvCloudPollScheduler polling;
+    private TvCloudPowerMonitor power;
+
+    /** Installe un seul observateur local et un seul ordonnanceur pour le service. */
+    private void startPowerMonitoring() {
+        if (!BuildConfig.CLOUD_RESOURCE_001B || polling != null) return;
+        Handler main = new Handler(Looper.getMainLooper());
+        polling = new TvCloudPollScheduler(new TvCloudPollScheduler.Loop() {
+            /** L'horloge monotone reste cohérente après veille. */
+            @Override public long now() { return SystemClock.elapsedRealtime(); }
+            /** Réserve la prochaine échéance sur le Looper du service. */
+            @Override public void post(Runnable task, long delay) { main.postDelayed(task, delay); }
+            /** Retire une échéance sans affecter les autres tâches du service. */
+            @Override public void remove(Runnable task) { main.removeCallbacks(task); }
+        });
+        power = new TvCloudPowerMonitor(this, main, polling::setStandby);
+    }
+
     /** Démarre les transports présents et n'ouvre un code public que sur demande explicite. */
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(!BuildConfig.PUBLIC_AUTONOMOUS_001B){stopSelf();return START_NOT_STICKY;}
@@ -79,11 +100,12 @@ public final class PublicCompanionService extends Service {
         manager.createNotificationChannel(new NotificationChannel("public001b","SceneVibe · catalogue public",NotificationManager.IMPORTANCE_LOW));
         startForeground(1032,new Notification.Builder(this,"public001b").setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("SceneVibe · télévision associée").setContentText("Réception des commentaires du catalogue").setOngoing(true).build());
+        startPowerMonitoring();
         boolean pair=intent!=null && SHOW_PUBLIC_PAIRING.equals(intent.getAction());
         try{
             if(historical==null && hasHistoricalIdentity(this)){
                 historical=PublicCompanionOwner.historical(this);
-                historical.start();
+                historical.start(polling);
             }
         }catch(RuntimeException refused){
             failure="Réception historique indisponible.";
@@ -92,7 +114,7 @@ public final class PublicCompanionService extends Service {
             if(owner==null && (!BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C || pair || ownedFixture!=null
                     || PublicCompanionOwner.identityState(this).read("identity")!=null)){
                 owner=ownedFixture!=null?ownedFixture:new PublicCompanionOwner(this);
-                owner.start();
+                owner.start(polling);
             }
         }catch(RuntimeException refused){
             failure="Catalogue public non configuré dans cet environnement.";
@@ -100,7 +122,7 @@ public final class PublicCompanionService extends Service {
         try {
             if(studio==null && !BuildConfig.STUDIO_PRIVATE_ORIGIN.isEmpty()
                     && (intent!=null && SHOW_STUDIO_PAIRING.equals(intent.getAction()) || StudioPrivateReceiver.hasIdentity(this))) {
-                studio=new StudioPrivateReceiver(this);
+                studio=new StudioPrivateReceiver(this,polling);
             }
         } catch(RuntimeException refused){android.util.Log.i("SceneVibePublic","STUDIO_Q2_RECEIVER_UNAVAILABLE");}
         current=owner!=null?owner:historical;
@@ -112,5 +134,5 @@ public final class PublicCompanionService extends Service {
     /** Aucun client externe ne peut se lier au service ou récupérer son credential. */
     @Override public IBinder onBind(Intent intent){return null;}
     /** Ferme le worker avant de retirer le propriétaire observable. */
-    @Override public void onDestroy(){if(owner!=null)owner.close();if(historical!=null)historical.close();if(studio!=null){studio.close();studio=null;}if(current==owner || current==historical){current=null;libraryOwners=Collections.emptyList();}super.onDestroy();}
+    @Override public void onDestroy(){if(polling!=null)polling.close();if(power!=null)power.close();if(owner!=null)owner.close();if(historical!=null)historical.close();if(studio!=null){studio.close();studio=null;}if(current==owner || current==historical){current=null;libraryOwners=Collections.emptyList();}super.onDestroy();}
 }

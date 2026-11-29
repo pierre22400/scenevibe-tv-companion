@@ -3,6 +3,7 @@ package com.scenevibe.tvcompanionpoc;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import java.util.function.LongConsumer;
 import com.scenevibe.tvcompanionpoc.presentation.TvAccountSource;
 
 /**
@@ -14,16 +15,31 @@ final class StudioPrivateReceiver {
     final TvFirst008Source source;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable tick=this::poll;
-    private boolean closed, cacheChecked;
+    private boolean closed, cacheChecked, refreshAtStart;
+    private TvCloudGate gate = TvCloudGate.UNRESTRICTED;
+    private TvCloudPollScheduler.Slot scheduledPoll;
+    private int failures;
     private MultimediaPrivateCache.Prepared prepared;
     private StudioPrivateCommand pending;
     private String message="Vérification du cache privé Q2…";
 
     /** Construit un seul propriétaire de la réception avec sa propre identité. */
     StudioPrivateReceiver(Context context) {
+        this(context, null);
+    }
+
+    /** Registers Studio with the shared suspension and retry policy when enabled. */
+    StudioPrivateReceiver(Context context, TvCloudPollScheduler scheduler) {
         source=TvFirst008Source.studioQ2(context);
-        source.resume();
-        main.post(tick);
+        if (scheduler == null) {
+            source.resume();
+            main.post(tick);
+        } else {
+            gate = scheduler.gate();
+            refreshAtStart = true;
+            source.resumeScheduled(gate, () -> scheduledPoll.requestNow());
+            scheduledPoll = scheduler.register(this::pollScheduled);
+        }
     }
 
     /** Confirme l'existence locale de l'identité, sans lire ni renouveler le credential. */
@@ -72,9 +88,51 @@ final class StudioPrivateReceiver {
         else if(source.accountStage()==TvAccountSource.AccountStage.ERROR)source.refresh();
     }
 
+    /** Performs one inbox, association or inert-cache step under the common scheduler. */
+    private void pollScheduled(LongConsumer complete) {
+        if (closed || !gate.permitsNetwork() || source.busy()) {
+            complete.accept(TvCloudPollingPolicy.PROGRESS_MS);
+            return;
+        }
+        TvAccountSource.AccountStage stage = source.accountStage();
+        if (refreshAtStart || stage == TvAccountSource.AccountStage.ERROR
+                || stage == TvAccountSource.AccountStage.CONNECTING || stage == TvAccountSource.AccountStage.CODE) {
+            refreshAtStart = false;
+            source.refreshScheduled(ok -> finishScheduled(complete, ok,
+                    source.accountStage() == TvAccountSource.AccountStage.CODE ? 2_000L : 1L));
+        } else if (stage != TvAccountSource.AccountStage.ASSOCIATED) {
+            complete.accept(TvCloudPollingPolicy.IDLE_MS);
+        } else if (!cacheChecked) {
+            source.restoreMultimedia(value -> {
+                prepared = value;
+                message = value == null ? "Aucune Track Q2 dans le cache courant." : "Cache privé Q2 vérifié · " + value.track.title();
+            }, ok -> {
+                cacheChecked = ok;
+                finishScheduled(complete, ok, 1L);
+            });
+        } else {
+            source.pollStudioPrivate(this::received, ok -> finishScheduled(complete, ok,
+                    source.busy() ? TvCloudPollingPolicy.PROGRESS_MS : TvCloudPollingPolicy.IDLE_MS));
+        }
+    }
+
+    /** Distinguishes a real failure from an interruption by confirmed standby. */
+    private void finishScheduled(LongConsumer complete, boolean ok, long next) {
+        if (!gate.permitsNetwork()) {
+            complete.accept(TvCloudPollingPolicy.IDLE_MS);
+        } else if (ok) {
+            failures = 0;
+            complete.accept(next);
+        } else {
+            failures = Math.min(TvCloudPollingPolicy.MAX_FAILURES, failures + 1);
+            complete.accept(TvCloudPollingPolicy.retryDelay(failures));
+        }
+    }
+
     /** Remet au même bridge la dernière demande et publie seulement le cache relu. */
     private void received(StudioPrivateCommand command) {
-        if(closed || command.id==null){pending=null;return;}
+        if(closed || !gate.permitsNetwork())return;
+        if(command.id==null){pending=null;return;}
         pending=command;
         if(command.cacheConfirmed && prepared()!=null && !command.id.equals(prepared.binding.intention)) return;
         if(command.cacheConfirmed && prepared()==null && !source.studioPendingMatches(command.id)) return;

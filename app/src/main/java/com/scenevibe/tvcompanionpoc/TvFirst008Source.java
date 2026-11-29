@@ -27,6 +27,23 @@ public final class TvFirst008Source implements TvAccountSource {
     private final Context context;
     private final TvFirst008State state;
     private final TvFirst008HttpPort http;
+    private volatile TvCloudGate cloudGate = TvCloudGate.UNRESTRICTED;
+    private Runnable scheduleHandshake;
+
+    /** Checks standby before every JSON exchange on the private transport. */
+    private JSONObject request(String method, String path, String token, JSONObject body) throws Exception {
+        cloudGate.requireNetwork();
+        return http.request(method, path, token, body);
+    }
+
+    /** Checks admission independently for profiles, audio blocks and receipts. */
+    private MultimediaCloudClient.Port multimediaPort() {
+        MultimediaHttpsPort port = new MultimediaHttpsPort(multimediaOrigin);
+        return (method,path,token,body) -> {
+            cloudGate.requireNetwork();
+            return port.open(method,path,token,body);
+        };
+    }
     private final String address;
     private final String multimediaOrigin;
     private final boolean studioQ2;
@@ -110,16 +127,31 @@ public final class TvFirst008Source implements TvAccountSource {
     }
     /** Local verified-cache reads need Activity ownership, but never require a configured network transport. */
     private void work(Operation operation,boolean localOnly) {
+        work(operation, localOnly, null);
+    }
+
+    /** Reports completion even if a scheduled operation was deferred or could not start. */
+    private void work(Operation operation,boolean localOnly,java.util.function.Consumer<Boolean> done) {
         final long ticket;
         synchronized (lock) {
-            if (!active || busy || http == null && !localOnly) return;
+            if (!active || busy || !localOnly && (http == null || !cloudGate.permitsNetwork())) {
+                if (done != null) main.post(() -> done.accept(false));
+                return;
+            }
             ticket = epoch; busy = true;
         }
         changed(ticket);
         worker.execute(() -> {
-            try { operation.run(ticket); }
+            boolean success = false;
+            try { operation.run(ticket); success = true; }
+            catch (TvCloudGate.Suspended standby) { /* The service will resume the same generation on wake. */ }
             catch (Exception failed) { synchronized (lock) { if (valid(ticket)) failure(failed); } }
-            finally { synchronized (lock) { if (valid(ticket)) busy = false; } changed(ticket); }
+            finally {
+                synchronized (lock) { if (valid(ticket)) busy = false; }
+                changed(ticket);
+                boolean result = success;
+                if (done != null) main.post(() -> done.accept(result));
+            }
         });
     }
     /** Synchronous worker operation allows exceptions to stop before the next authority boundary. */
@@ -226,7 +258,7 @@ public final class TvFirst008Source implements TvAccountSource {
 
     /** Explicit caller action only: run the HTTPS multimedia bridge on this existing owner's serial worker. */
     void prepareMultimedia(String publicationId,StudioMultimediaRuntime runtime,Runnable onPrepared) {
-        prepareMultimedia(publicationId,runtime,onPrepared,new MultimediaHttpsPort(multimediaOrigin));
+        prepareMultimedia(publicationId,runtime,onPrepared,multimediaPort());
     }
 
     /** Inject only the network seam for native qualification; cache, decoder and lifecycle remain genuine. */
@@ -241,7 +273,7 @@ public final class TvFirst008Source implements TvAccountSource {
     /** Discover only multimedia publications authorized for this encrypted account/device association. */
     void listMultimedia(java.util.function.Consumer<JSONObject> result) {
         multimediaWork(()->{
-            MultimediaCloudClient client=new MultimediaCloudClient(multimediaSession(),new MultimediaHttpsPort(multimediaOrigin));
+            MultimediaCloudClient client=new MultimediaCloudClient(multimediaSession(),multimediaPort());
             return studioQ2?client.studioLibrary():client.publications();
         },result);
     }
@@ -268,7 +300,7 @@ public final class TvFirst008Source implements TvAccountSource {
 
     /** Run an explicit confirmed selection on the existing serial worker, preserving durable retry ids. */
     void downloadMultimedia(String publicationId,java.util.function.Consumer<MultimediaPrivateCache.Prepared> result) {
-        downloadMultimedia(publicationId,result,new MultimediaHttpsPort(multimediaOrigin));
+        downloadMultimedia(publicationId,result,multimediaPort());
     }
 
     /** Exercise the exact TV selection callback with a test-local trusted TLS boundary on Android. */
@@ -284,14 +316,22 @@ public final class TvFirst008Source implements TvAccountSource {
 
     /** Poll Q2 using the current grant, with no implicit MEDIA activation. */
     void pollStudioPrivate(java.util.function.Consumer<StudioPrivateCommand> result) {
-        if(!studioQ2)return;
-        multimediaWork(()->new StudioPrivateCommand(new MultimediaCloudClient(multimediaSession(),new MultimediaHttpsPort(multimediaOrigin)).studioInbox(null)),result);
+        pollStudioPrivate(result, null);
+    }
+
+    /** Completes the service slot after the authenticated inbox read. */
+    void pollStudioPrivate(java.util.function.Consumer<StudioPrivateCommand> result, java.util.function.Consumer<Boolean> done) {
+        if(!studioQ2) {
+            if(done!=null) done.accept(false);
+            return;
+        }
+        multimediaWork(()->new StudioPrivateCommand(new MultimediaCloudClient(multimediaSession(),multimediaPort()).studioInbox(null)),result,false,done);
     }
 
     /** Fetch the exact Studio request on the existing serial worker. */
     void receiveStudioPrivate(StudioPrivateCommand command,java.util.function.Consumer<MultimediaPrivateCache.Prepared> result) {
         if(!studioQ2 || command==null || command.id==null)return;
-        multimediaWork(()->new MultimediaAndroidBridge(context,this,new MultimediaHttpsPort(multimediaOrigin)).receive(command),result);
+        multimediaWork(()->new MultimediaAndroidBridge(context,this,multimediaPort()).receive(command),result);
     }
 
     /** Record an exact retry before receipt, without changing a live MEDIA reference. */
@@ -310,21 +350,26 @@ public final class TvFirst008Source implements TvAccountSource {
 
     /** Restore verified inert files on the worker; process restart never restores playback permission. */
     void restoreMultimedia(java.util.function.Consumer<MultimediaPrivateCache.Prepared> result) {
-        multimediaWork(()->MultimediaAndroidBridge.restoreCache(context,this),result,true);
+        restoreMultimedia(result, null);
+    }
+
+    /** Restores the inert cache and releases the service slot when the read is complete. */
+    void restoreMultimedia(java.util.function.Consumer<MultimediaPrivateCache.Prepared> result, java.util.function.Consumer<Boolean> done) {
+        multimediaWork(()->MultimediaAndroidBridge.restoreCache(context,this),result,true,done);
     }
 
     /** Marshal immutable results to the current Activity epoch after work completes; no stale callbacks. */
     private <T> void multimediaWork(MultimediaOperation<T> operation,java.util.function.Consumer<T> result) {
-        multimediaWork(operation,result,false);
+        multimediaWork(operation,result,false,null);
     }
 
     /** Preserve the exact same epoch checks for explicit offline restoration and authenticated downloads. */
-    private <T> void multimediaWork(MultimediaOperation<T> operation,java.util.function.Consumer<T> result,boolean localOnly) {
+    private <T> void multimediaWork(MultimediaOperation<T> operation,java.util.function.Consumer<T> result,boolean localOnly,java.util.function.Consumer<Boolean> done) {
         if(result==null)throw new IllegalArgumentException("MULTIMEDIA_CALLBACK_REQUIRED");
         work(ticket->{
             T value=operation.run();
             main.post(()->{synchronized(lock){if(valid(ticket))result.accept(value);}});
-        },localOnly);
+        },localOnly,done);
     }
 
     /** Carry only a worker operation; all existing lifecycle checks remain source-owned. */
@@ -335,7 +380,7 @@ public final class TvFirst008Source implements TvAccountSource {
 
     /** Use the current generation token for exactly one authenticated device operation. */
     private JSONObject deviceRequest(JSONObject id, String method, String suffix, JSONObject body) throws Exception {
-        return http.request(method, route("devices/" + id.getString("deviceId") + "/" + suffix), state.token(id), body);
+        return request(method, route("devices/" + id.getString("deviceId") + "/" + suffix), state.token(id), body);
     }
     /** Verify grant ownership and actual current revision before any library or readiness claim. */
     private void associate(long ticket) throws Exception {
@@ -376,7 +421,7 @@ public final class TvFirst008Source implements TvAccountSource {
     private void page(long ticket, String after) throws Exception {
         JSONObject id = identity();
         String path = route("devices/" + id.getString("deviceId") + "/library") + (after == null ? "" : "&after=" + TvFirst008Wire.uuid(after));
-        JSONObject response = http.request("GET", path, state.token(id), null);
+        JSONObject response = request("GET", path, state.token(id), null);
         JSONArray items = response.getJSONArray("items");
         if (items.length() > 20) throw TvFirst008Wire.invalid();
         List<TvOffer> rows = new ArrayList<>();
@@ -416,7 +461,7 @@ public final class TvFirst008Source implements TvAccountSource {
             JSONObject command = new JSONObject().put("profile", TvFirst008Wire.PROFILE)
                     .put("challengeId", pending.getString("challengeId")).put("installationId", pending.getString("installationId"))
                     .put("mode", pending.getString("mode")).put("challengeSecret", state.challengeSecret(pending));
-            JSONObject response = profile(http.request("POST", route("device-activations"), null, command));
+            JSONObject response = profile(request("POST", route("device-activations"), null, command));
             if (!pending.getString("challengeId").equals(response.optString("challengeId")) || !pending.getString("mode").equals(response.optString("mode"))
                     || !response.optString("userCode").matches("[0-9]{6}") || !"/tv".equals(response.optString("verificationPath"))) throw TvFirst008Wire.invalid();
             long expires = Instant.parse(response.getString("expiresAt")).toEpochMilli();
@@ -430,11 +475,13 @@ public final class TvFirst008Source implements TvAccountSource {
                         : "Sur le site, crée ton compte ou connecte-toi, puis confirme l’association et les autorisations de cache pour 7 jours.";
                 pollDeadline = expires + 120_000L; polls = 0;
             }
-            schedulePoll(ticket);
+            if (scheduleHandshake != null) main.post(scheduleHandshake);
+            else schedulePoll(ticket);
         });
     }
     /** Bound polling to one pending handshake; there is no recurring library or service poll. */
     private void schedulePoll(long ticket) {
+        if (scheduleHandshake != null) return;
         main.postDelayed(() -> {
             synchronized (lock) {
                 if (!valid(ticket) || stage != AccountStage.CODE || ++polls > 60 || System.currentTimeMillis() > pollDeadline) return;
@@ -444,7 +491,7 @@ public final class TvFirst008Source implements TvAccountSource {
     }
     /** Require possession, persist the claimed credential, then independently verify its grant. */
     private void poll(long ticket, JSONObject pending) throws Exception {
-        JSONObject response = profile(http.request("GET", route("device-activations/" + TvFirst008Wire.uuid(pending.optString("challengeId"))), state.challengeSecret(pending), null));
+        JSONObject response = profile(request("GET", route("device-activations/" + TvFirst008Wire.uuid(pending.optString("challengeId"))), state.challengeSecret(pending), null));
         String status = response.optString("status");
         if ("expired".equals(status)) throw new TvFirst008Http.Failure(410);
         if ("open".equals(status)) {
@@ -470,9 +517,15 @@ public final class TvFirst008Source implements TvAccountSource {
         }
     }
     /** Resume an existing challenge/identity only; no activation or Track selection is invented. */
-    @Override public void refresh() {
+    @Override public void refresh() { refreshScheduled(null); }
+
+    /** Shares refresh with the service and reports retries without guessing a received result. */
+    void refreshScheduled(java.util.function.Consumer<Boolean> done) {
         synchronized (lock) {
-            if (!active || busy || http == null) return;
+            if (!active || busy || http == null || !cloudGate.permitsNetwork()) {
+                if (done != null) main.post(() -> done.accept(false));
+                return;
+            }
             preparation = empty(); stage = AccountStage.CONNECTING;
             message = "Vérification du compte et du cache en cours…";
         }
@@ -481,7 +534,7 @@ public final class TvFirst008Source implements TvAccountSource {
             if (pending != null) poll(ticket, pending);
             else if (state.read("identity") != null) associate(ticket);
             else synchronized (lock) { if (valid(ticket)) { stage = AccountStage.UNASSOCIATED; message = "Associe cette TV après connexion à ton compte."; } }
-        });
+        }, false, done);
     }
     /** Fetch another bounded metadata page only on a user action. */
     @Override public void loadMore() { final String after = next; if (after != null) work(ticket -> page(ticket, after)); }
@@ -525,7 +578,7 @@ public final class TvFirst008Source implements TvAccountSource {
                 preparation = new TvPreparation(TvPreparation.Stage.PREPARING, null, false, evidence(binding, false, false));
             }
             changed(ticket);
-            JSONObject response = http.request("GET", route("devices/" + binding.device + "/assignment") + "&intentionId=" + binding.intention, state.token(id), null);
+            JSONObject response = request("GET", route("devices/" + binding.device + "/assignment") + "&intentionId=" + binding.intention, state.token(id), null);
             TvFirst008Wire.Envelope envelope = new TvFirst008Wire.Envelope(response, binding);
             synchronized (lock) {
                 if (!valid(ticket)) return;
@@ -556,7 +609,7 @@ public final class TvFirst008Source implements TvAccountSource {
         if (saved == null) return;
         TvFirst008Wire.Binding binding = new TvFirst008Wire.Binding(saved);
         if (!binding.device.equals(id.optString("deviceId")) || !binding.generation.equals(id.optString("generation")) || binding.revision != currentRevision) return;
-        JSONObject response = http.request("GET", route("devices/" + binding.device + "/assignment-status") + "&intentionId=" + binding.intention, state.token(id), null);
+        JSONObject response = request("GET", route("devices/" + binding.device + "/assignment-status") + "&intentionId=" + binding.intention, state.token(id), null);
         if (!binding.equals(new TvFirst008Wire.Binding(response))) throw TvFirst008Wire.invalid();
         if ("CACHE_CONFIRMED".equals(response.optString("status"))) confirmed(ticket, binding, response);
         else synchronized (lock) {
@@ -726,6 +779,18 @@ public final class TvFirst008Source implements TvAccountSource {
     @Override public int scenarioIndex() { return 0; }
     /** Resume current identity verification only, without creating any new association. */
     @Override public void resume() { synchronized (lock) { active = true; ++epoch; busy = false; preparation = empty(); } refresh(); }
+    /** Attaches a service-owned source without sending a request outside its scheduler. */
+    void resumeScheduled(TvCloudGate gate, Runnable wakeHandshake) {
+        synchronized (lock) {
+            cloudGate = gate;
+            scheduleHandshake = wakeHandshake;
+            active = true;
+            ++epoch;
+            busy = false;
+            preparation = empty();
+        }
+    }
+
     /** Revoke callback ownership before any further cache/receipt mutation. */
     @Override public void pause() {
         synchronized (lock) { active = false; ++epoch; busy = false; preparation = empty(); main.removeCallbacksAndMessages(null); }
