@@ -26,7 +26,10 @@ adb -s "$serial" shell cmd notification allow_listener "$app/$app.MediaSessionAc
 phase seed
 adb -s "$serial" shell cmd connectivity airplane-mode enable
 adb -s "$serial" shell svc wifi disable
-adb -s "$serial" shell svc data disable
+# Android TV sans service téléphonie ne possède aucune interface mobile à fermer.
+if adb -s "$serial" shell service check phone | grep -Fq 'Service phone: found'; then
+  adb -s "$serial" shell svc data disable
+fi
 adb -s "$serial" shell am force-stop "$app"
 phase process
 adb -s "$serial" reboot
