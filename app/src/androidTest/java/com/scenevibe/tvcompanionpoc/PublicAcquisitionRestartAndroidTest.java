@@ -11,6 +11,7 @@ import android.os.SystemClock;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.UiDevice;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -50,12 +51,12 @@ public final class PublicAcquisitionRestartAndroidTest {
             assertEquals(1, fixture.claims);
             assertEquals(1, fixture.cacheReceipts);
             assertEquals(3, fixture.audioRequests);
-            Files.writeString(stateFile, new JSONObject().put("pid", Process.myPid())
+            Files.write(stateFile, new JSONObject().put("pid", Process.myPid())
                     .put("device", fixture.device).put("generation", fixture.generation)
-                    .put("sha256", binding.digest).toString());
+                    .put("sha256", binding.digest).toString().getBytes(StandardCharsets.UTF_8));
         } else {
             assertEquals("1", remote.executeShellCommand("settings get global airplane_mode_on").trim());
-            JSONObject seed = new JSONObject(Files.readString(stateFile));
+            JSONObject seed = new JSONObject(new String(Files.readAllBytes(stateFile), StandardCharsets.UTF_8));
             assertNotEquals(seed.getInt("pid"), Process.myPid());
             assertEquals(seed.getString("device"), fixture.device);
             assertEquals(seed.getString("generation"), fixture.generation);
