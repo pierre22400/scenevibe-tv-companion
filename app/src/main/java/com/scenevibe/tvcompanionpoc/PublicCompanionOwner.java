@@ -519,20 +519,22 @@ final class PublicCompanionOwner implements AutoCloseable {
                     }
                 }
                 if(cacheRefused(refused))observePending(binding,PublicLibraryEntry.State.UNAVAILABLE);
-                // Le journal conserve la même demande automatique jusqu'à reprise ou échéance.
-                if(!automatic)try{client.receipt(binding,"failed");}catch(Exception ignored){/* A revoked grant cannot acknowledge even failure. */}
+                // Un ensemble installé peut déjà avoir un reçu Cloud dont la réponse s'est perdue.
+                if(!automatic && (acquisition==null || !cache.matches(binding)))
+                    try{client.receipt(binding,"failed");}catch(Exception ignored){/* A revoked grant cannot acknowledge even failure. */}
                 throw refused;
             }
             return;
         }
-        if(prepared==null || !binding.same(prepared.binding))return;
-        if(acquisition!=null && !acquisition.selected(prepared)){
+        if(acquisition!=null && (prepared==null || !binding.same(prepared.binding) || !acquisition.selected(prepared))){
             // Récupère un reçu Cloud réellement confirmé dont la réponse avait été perdue.
             if(!"cached".equals(command.getString("state")) && !"armed".equals(command.getString("state")))return;
+            if(!cache.matches(binding))return;
             prepared=cache.confirmInstalled(binding,historical);
             observeAcquired(prepared);
             armingDelivery="cached".equals(command.getString("state"));
         }
+        if(prepared==null || !binding.same(prepared.binding))return;
         if(acquisition!=null && "armed".equals(command.getString("state")) && !armingDelivery)return;
         if((historical || supportsWait) && automatic && "cached".equals(command.getString("state"))){
             String[] reason={""};

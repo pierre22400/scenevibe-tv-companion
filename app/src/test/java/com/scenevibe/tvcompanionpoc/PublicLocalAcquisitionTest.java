@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
@@ -40,6 +41,17 @@ public final class PublicLocalAcquisitionTest {
     private PublicMultimediaCache cache;
     private int downloads, receipts;
     private boolean withdrawn, lostReceipt, corruptResource, fakeReceipt;
+
+    /** L'inspection initiale ne collecte pas un ancien ensemble sans preuve. */
+    @Test public void inspectionDoesNotCollectAmbiguousLegacyCache() throws Exception {
+        Path legacy = cacheRoot.resolve("set-" + UUID.randomUUID().toString().replace("-", "") + ".partial");
+        Files.createDirectory(legacy);
+        Path original = legacy.resolve("package.json");
+        Files.write(original, packageBytes);
+        assertNull(cache.read());
+        assertNull(acquisition.read());
+        assertArrayEquals(packageBytes, Files.readAllBytes(original));
+    }
 
     /** Installe une seule identité synthétique et réutilise les octets audio/textes existants. */
     @Before public void setup() throws Exception {
@@ -96,6 +108,11 @@ public final class PublicLocalAcquisitionTest {
             receipts++;
             JSONObject response=new JSONObject(command.toString()).put("state",fakeReceipt?"requested":"cached");
             return response.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        if (action.equals("poll") && lostReceipt) {
+            JSONObject authoritative=new JSONObject(command.toString()).put("state","cached");
+            return new JSONObject().put("commands",new JSONArray().put(authoritative)).toString()
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         }
         throw new AssertionError(action);
     }
@@ -159,6 +176,18 @@ public final class PublicLocalAcquisitionTest {
         var opened=open(restarted).readAcquired(restarted.read());
         assertEquals(first.directory,opened.directory);
         assertTrue(restarted.selected(opened));
+        assertEquals(1,receipts);
+
+        // L'observation authentifiée d'un état cached permet de relire le nouveau pointeur sans renvoyer le reçu.
+        var restoredCache=open(restarted);
+        var authoritative=new PublicCloudClient(identity,this::request).json("poll",new JSONObject())
+                .getJSONArray("commands").getJSONObject(0);
+        assertEquals("cached",authoritative.getString("state"));
+        var recovered=new PublicCatalogueCandidate.Binding(authoritative,device,generation,System.currentTimeMillis());
+        var confirmed=restoredCache.confirmInstalled(recovered,false);
+        assertEquals(command.getString("commandId"),confirmed.binding.command);
+        assertTrue(restarted.selected(confirmed));
+        assertFalse(restarted.selected(opened));
         assertEquals(1,receipts);
     }
 

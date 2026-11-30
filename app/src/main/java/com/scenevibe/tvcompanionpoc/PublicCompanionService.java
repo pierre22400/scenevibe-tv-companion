@@ -168,8 +168,10 @@ public final class PublicCompanionService extends Service {
             if(historical==null && (hasHistoricalIdentity(this) || acquisition!=null && BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C)){
                 historical=PublicCompanionOwner.historical(this);
                 historical.useLocalAcquisition(acquisition,false);
-                historical.start(polling, attachEventChannel(TvEventChannel.Scope.HISTORICAL,
+                historical.start(polling, !localOnly && attachEventChannel(TvEventChannel.Scope.HISTORICAL,
                         new TvFirst008State(this), historical::requestDiscovery),!localOnly);
+            }else if(historical!=null && acquisition!=null && !localOnly){
+                attachEventChannel(TvEventChannel.Scope.HISTORICAL,new TvFirst008State(this),historical::requestDiscovery);
             }
         }catch(RuntimeException refused){
             failure="Réception historique indisponible.";
@@ -179,9 +181,12 @@ public final class PublicCompanionService extends Service {
                     || PublicCompanionOwner.identityState(this).read("identity")!=null)){
                 owner=ownedFixture!=null?ownedFixture:new PublicCompanionOwner(this);
                 owner.useLocalAcquisition(acquisition,pair);
-                owner.start(polling, attachEventChannel(TvEventChannel.Scope.VIEWER,
+                owner.start(polling, !localOnly && attachEventChannel(TvEventChannel.Scope.VIEWER,
                         PublicCompanionOwner.identityState(this), owner::requestDiscovery),!localOnly);
-            } else if (owner!=null && pair && acquisition!=null) owner.requestPairing();
+            } else if (owner!=null && acquisition!=null && !localOnly) {
+                attachEventChannel(TvEventChannel.Scope.VIEWER,PublicCompanionOwner.identityState(this),owner::requestDiscovery);
+                if(pair)owner.requestPairing();
+            }
         }catch(RuntimeException refused){
             failure="Catalogue public non configuré dans cet environnement.";
         }

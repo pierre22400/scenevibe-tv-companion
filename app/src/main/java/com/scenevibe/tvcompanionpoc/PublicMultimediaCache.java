@@ -107,7 +107,9 @@ final class PublicMultimediaCache {
                 if(directories.recoveryUncertain)throw new IllegalStateException("PUBLIC_CACHE_ROLLBACK_FAILED");
                 collect();
                 if (acquisition != null) {
-                    PublicLocalAcquisition.Receipt receipt=acquisition.read();
+                    PublicLocalAcquisition.Receipt receipt=null;
+                    try { receipt=acquisition.read(); }
+                    catch (Exception unreadable) { /* Only a newly confirmed acquisition can replace this proof. */ }
                     Prepared candidate=readReusablePointer();
                     if (candidate==null || !sameRelease(candidate.binding,binding)) {
                         candidate=receipt!=null && sameRelease(receipt.binding,binding)
@@ -201,8 +203,10 @@ final class PublicMultimediaCache {
                 if(domain!=null && !domain.allows(root))return null;
                 Prepared prepared=readPointer(store.read());
                 if(prepared!=null && domain!=null && !domain.hasCurrent())domain.publish(root);
-                if(!directories.recoveryUncertain)directories.collect(prepared==null?null:prepared.directory,true,acquiredDirectory());
-                if(prepared!=null && domain!=null)domain.collect();
+                if(acquisition==null) {
+                    if(!directories.recoveryUncertain)directories.collect(prepared==null?null:prepared.directory,true);
+                    if(prepared!=null && domain!=null)domain.collect();
+                }
                 return prepared;
             }
         }

@@ -159,7 +159,8 @@ final class TvEventChannel implements AutoCloseable {
     /** Limite les reprises à cinq tentatives par réveil, avec gigue et sans repli automatique. */
     private void interrupted(WebSocket ws, boolean denied) {
         if (ws != socket) return;
-        if (openedAt >= 0 && SystemClock.elapsedRealtime() - openedAt >= 30_000L) attempts = 1;
+        if (!BuildConfig.PUBLIC_ACQUISITION_003 && openedAt >= 0
+                && SystemClock.elapsedRealtime() - openedAt >= 30_000L) attempts = 1;
         disconnect();
         if (denied || !admitted() || attempts >= MAX_ATTEMPTS) return;
         long cap = 2_000L << (attempts - 1);
