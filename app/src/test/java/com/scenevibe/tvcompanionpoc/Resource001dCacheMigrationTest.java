@@ -65,7 +65,7 @@ public final class Resource001dCacheMigrationTest {
     private void verifyReopen(String expires,boolean expired) throws Exception {
         Context context=RuntimeEnvironment.getApplication();
         Path directory=Files.createTempDirectory("scenevibe-migration001d-");
-        String namespace="migration001d-"+UUID.randomUUID();
+        String namespace="public001b_cache_"+UUID.randomUUID().toString().replace("-", "");
         byte[] bytes=Files.readAllBytes(Path.of("src/androidTest/assets/public001b/package.json"));
         JSONObject id=new JSONObject(TvFirst008Wire.utf8(bytes)).getJSONObject("identity");
         String device=UUID.randomUUID().toString(),generation=UUID.randomUUID().toString();
