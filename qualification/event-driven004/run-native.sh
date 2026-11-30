@@ -15,8 +15,8 @@ phase() {
   local name=$1
   adb -s "$serial" shell am instrument -w -r -e class "$test_class" -e acquisitionPhase "$name" "$runner" \
     | tr -d '\r' | tee "$result/$name.log"
-  rg -q '^OK \(1 test\)$' "$result/$name.log"
-  rg -q "^INSTRUMENTATION_STATUS: scenevibeProof=SV004_NATIVE $name text_window=true audio_playback=true cloud_calls=0" "$result/$name.log"
+  grep -Fqx 'OK (1 test)' "$result/$name.log"
+  grep -Fq "INSTRUMENTATION_STATUS: scenevibeProof=SV004_NATIVE $name text_window=true audio_playback=true cloud_calls=0" "$result/$name.log"
 }
 
 adb -s "$serial" install -r app/build/outputs/apk/tvux002/app-tvux002.apk
@@ -34,5 +34,5 @@ adb -s "$serial" wait-for-device
 timeout 180 bash -c 'until [[ "$(adb -s "$1" shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done' _ "$serial"
 adb -s "$serial" shell input keyevent 82
 phase reboot
-rg -q 'mute_and_recalage=true$' "$result/reboot.log"
+grep -q 'mute_and_recalage=true$' "$result/reboot.log"
 adb -s "$serial" logcat -d -v brief -s SceneVibeRuntime:I SceneVibeMedia:I SceneVibeText009:I AndroidRuntime:E > "$result/diagnostics.log"
