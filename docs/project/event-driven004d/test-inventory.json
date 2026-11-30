@@ -1,0 +1,130 @@
+{
+  "candidateCloud": "6a1e18e0c494e4c5230f65088cf95c4bd3c04de6",
+  "candidateAndroid": "f14d7d05f0d0563767c1053d7e0ec481377e89ef",
+  "scope": "local fixture and JVM only",
+  "androidV43ToC": {
+    "before": {
+      "pass": 1473,
+      "skipped": 1
+    },
+    "after": {
+      "pass": 1492,
+      "skipped": 1
+    },
+    "added": [
+      "com.scenevibe.tvcompanionpoc.ManualInbox004cLifecycleTest::restoredActivityOpensLocalLibraryOnly",
+      "com.scenevibe.tvcompanionpoc.ManualInbox004cLifecycleTest::resumeDoesNotOpenTheInboxAgain",
+      "com.scenevibe.tvcompanionpoc.ManualInbox004cLifecycleTest::systemBroadcastsStartNoDiscoveryService",
+      "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest::corruptionAndPlainCacheCannotStartPlayback",
+      "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest::explicitNewSendOfSameRevisionUsesNoMediaDownload",
+      "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest::incompleteDownloadOrFakeReceiptCannotCreateOwnership",
+      "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest::inspectionDoesNotCollectAmbiguousLegacyCache",
+      "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest::missingReceiptPreservesOldAcquisitionAcrossRestart",
+      "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest::restartWithoutIdentityOrCloudKeepsTextAndAudioAfterWithdrawal",
+      "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest::withdrawnReleaseCannotBeAcquiredAgain",
+      "com.scenevibe.tvcompanionpoc.Resource001dCacheMigrationTest::expiredCommandDoesNotMeanTheDiskFormatWasLost",
+      "com.scenevibe.tvcompanionpoc.Resource001dCacheMigrationTest::genericAccountMessagesDoNotProveLossOfTheIndependentPublicCache",
+      "com.scenevibe.tvcompanionpoc.Resource001dCacheMigrationTest::unchangedV42CodecReopensUnderV43WithoutLosingPointerOrAudio",
+      "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest::eventReceiverKeepsTimedAuthorizationSeparate",
+      "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest::eventReceiverParksAndCoalescesSignals",
+      "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest::groupedWakeDoesNotScheduleThreeLegacyReads",
+      "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest::localPlaybackAtStartupKeepsNetworkSlotParked",
+      "com.scenevibe.tvcompanionpoc.TvEventTicketReuseTest::expiredTicketStopsWithoutContactingGateway",
+      "com.scenevibe.tvcompanionpoc.TvEventTicketReuseTest::resumeSameTicketAcrossTwoGatewayInstances"
+    ],
+    "removed": [],
+    "changed": []
+  },
+  "androidBToC": {
+    "before": {
+      "pass": 1489,
+      "skipped": 1
+    },
+    "after": {
+      "pass": 1492,
+      "skipped": 1
+    },
+    "added": [
+      "com.scenevibe.tvcompanionpoc.ManualInbox004cLifecycleTest::restoredActivityOpensLocalLibraryOnly",
+      "com.scenevibe.tvcompanionpoc.ManualInbox004cLifecycleTest::resumeDoesNotOpenTheInboxAgain",
+      "com.scenevibe.tvcompanionpoc.ManualInbox004cLifecycleTest::systemBroadcastsStartNoDiscoveryService"
+    ],
+    "removed": [],
+    "changed": []
+  },
+  "webBToC": {
+    "before": {
+      "pass": 77
+    },
+    "after": {
+      "pass": 140
+    },
+    "added": [
+      "tests/assignment-poll.test.ts::isAcknowledged > is true only for the 'acknowledged' status",
+      "tests/assignment-poll.test.ts::runAssignmentPoll > aborts before the first read when the signal is already set",
+      "tests/assignment-poll.test.ts::runAssignmentPoll > coerces a bogus maxAttempts to at least one read",
+      "tests/assignment-poll.test.ts::runAssignmentPoll > defaults keep the poll short and bounded (~30s at 2s intervals)",
+      "tests/assignment-poll.test.ts::runAssignmentPoll > never exceeds the hard attempt cap when the TV never acknowledges",
+      "tests/assignment-poll.test.ts::runAssignmentPoll > stops as soon as acknowledged after several 'assigned' reads",
+      "tests/assignment-poll.test.ts::runAssignmentPoll > stops immediately on the first acknowledged read (no sleep, 1 attempt)",
+      "tests/assignment-poll.test.ts::runAssignmentPoll > stops promptly when the signal flips mid-poll (e.g. unmount)",
+      "tests/companion-cloud-recovery001.test.ts::Companion Cloud Recovery 001 > admits only the existing qualification environment under the new Preview branch",
+      "tests/companion-cloud-recovery001.test.ts::Companion Cloud Recovery 001 > forwards v32 possession and binary responses without any Web cookie",
+      "tests/companion-cloud-recovery001.test.ts::Companion Cloud Recovery 001 > keeps new associations, alternate hosts, ambiguous queries and other endpoints outside recovery",
+      "tests/companion-cloud-recovery001.test.ts::Companion Cloud Recovery 001 > passes only the historical browser session and preserves the actual authority decision",
+      "tests/companion-cloud-recovery001.test.ts::Companion Cloud Recovery 001 > rejects a widened cookie domain and an upstream redirect",
+      "tests/companion-cloud-recovery001.test.ts::Companion Cloud Recovery 001 > requires the original browser origin and a session before submitting a recovery code",
+      "tests/companion-cloud-recovery001.test.ts::Companion Cloud Recovery 001 > returns the session cookie and discards credentials in the browser JSON",
+      "tests/companion-contract.test.ts::SceneVibe Companion closed contract > produces a strictly valid, bounded URL-free public snapshot",
+      "tests/companion-contract.test.ts::SceneVibe Companion closed contract > rejects malformed, extra-field and arbitrary runtime messages",
+      "tests/companion-contract.test.ts::SceneVibe Companion closed contract > rejects snapshots with injected private fields or excessive cues",
+      "tests/companion-contract.test.ts::SceneVibe Companion ephemeral cue cache > enforces size, TTL and media cleanup deterministically",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.disneyplus.com/en-gb/play/ABC123",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.disneyplus.com/en-us/video/ABC123",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.disneyplus.com/fr-fr/play/ABC123",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.disneyplus.com/play/ABC123",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.disneyplus.com/video/abc-123",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.netflix.com/watch/81234567",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.primevideo.com/detail/B0ABC123",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.youtube.com/shorts/dQw4w9WgXcQ",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > accepts supported playback route https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > clears accumulated cues when an SPA navigation changes media identity",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://evil.example/watch/81234567",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://openclassrooms.com/fr/courses/1",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://vimeo.com/1234",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.disneyplus.com/account",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.disneyplus.com/browse",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.disneyplus.com/fr-fr/not-playback/ABC123",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.disneyplus.com/fr-fr/play/",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.disneyplus.com/french-fr/play/ABC123",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.disneyplus.com/home",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.disneyplus.com/login",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.netflix.com/browse",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.primevideo.com/storefront/home",
+      "tests/companion-contract.test.ts::SceneVibe Companion routes and SPA guards > rejects unsupported or non-playback route https://www.youtube.com/",
+      "tests/companion-ui-integration.test.ts::CompanionSnapshot -> SceneVibe UI adapter > distinguishes detecting, unavailable and ready states",
+      "tests/companion-ui-integration.test.ts::CompanionSnapshot -> SceneVibe UI adapter > maps disney_plus identity and ready subtitles without forwarding cues",
+      "tests/companion-ui-integration.test.ts::CompanionSnapshot -> SceneVibe UI adapter > maps netflix identity and ready subtitles without forwarding cues",
+      "tests/companion-ui-integration.test.ts::CompanionSnapshot -> SceneVibe UI adapter > maps prime identity and ready subtitles without forwarding cues",
+      "tests/companion-ui-integration.test.ts::CompanionSnapshot -> SceneVibe UI adapter > maps youtube identity and ready subtitles without forwarding cues",
+      "tests/companion-ui-integration.test.ts::CompanionSnapshot -> SceneVibe UI adapter > replaces media identity on a Companion generation change",
+      "tests/companion-ui-integration.test.ts::CompanionSnapshot -> SceneVibe UI adapter > retries Companion alone without a catalogue handshake or job submission",
+      "tests/companion-ui-integration.test.ts::CompanionSnapshot -> SceneVibe UI adapter > shows existing empty-state semantics without inventing commentary",
+      "tests/companion-ui-integration.test.ts::host UI preservation and production fixture isolation > does not import or copy the demo fixture in the production entry/build",
+      "tests/companion-ui-integration.test.ts::host UI preservation and production fixture isolation > floating panel render cache includes Companion-derived status",
+      "tests/companion-ui-integration.test.ts::host UI preservation and production fixture isolation > initializes a newly received track from PlaybackObserver's real playhead",
+      "tests/companion-ui-integration.test.ts::host UI preservation and production fixture isolation > keeps Preferences wired through the existing SceneVibePanel contract",
+      "tests/companion-ui-integration.test.ts::host UI preservation and production fixture isolation > keeps popup playback diagnostics bounded and free of comment payloads",
+      "tests/companion-ui-integration.test.ts::host UI preservation and production fixture isolation > keeps popup state requests observational now detection has its own retry action",
+      "tests/companion-ui-integration.test.ts::host UI preservation and production fixture isolation > keeps the native Side Panel wired to SceneVibePanel",
+      "tests/control-plane-pairing-refresh.test.ts::post-pairing automatic refresh > retries a transient read failure and then finds the claimed TV",
+      "tests/control-plane-pairing-refresh.test.ts::post-pairing automatic refresh > returns immediately when the claimed TV is already visible",
+      "tests/control-plane-pairing-refresh.test.ts::post-pairing automatic refresh > stops at the configured bound when the TV never becomes visible",
+      "tests/public-viewer-send-label.test.ts::ne propose aucun nouvel appairage depuis la fiche 004-C",
+      "tests/public-viewer-send-label.test.ts::présente la mise en attente 004-C sans relance ni boucle de suivi"
+    ],
+    "removed": [],
+    "changed": []
+  }
+}

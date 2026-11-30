@@ -1,0 +1,118 @@
+# Livraison 004-D. Le dépôt d'une preuve E2E hébergée déclenche la signature du code exactement qualifié.
+name: SceneVibe 004-D M5 delivery
+
+on:
+  push:
+    branches: [work/scenevibe-event-driven-architecture-004]
+    paths: [qualification/event-driven004/hosted-e2e.qualified.json]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: scenevibe-004d-m5
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require a complete hosted qualification
+        id: evidence
+        run: |
+          set -euo pipefail
+          proof=qualification/event-driven004/hosted-e2e.qualified.json
+          jq -e '
+            .verdict == "PASS" and
+            .cloudCommit == "6a1e18e0c494e4c5230f65088cf95c4bd3c04de6" and
+            .androidCommit == "f14d7d05f0d0563767c1053d7e0ec481377e89ef" and
+            (.deploymentId | test("^dpl_[A-Za-z0-9]+$")) and
+            (.gateway | test("^https://scenevibe-operator-disposable-[a-z0-9-]+-archc-ode\\.vercel\\.app$")) and
+            ((.checks | keys | sort) == ([
+              "pc", "smartphone", "qr", "studio", "wake", "groupedOpen", "inbox24h",
+              "manualSelection", "androidReceipt", "offlinePlayback", "associations",
+              "networkRecovery", "regressionInventory"
+            ] | sort)) and
+            (.checks | all(.[]; .result == "PASS" and (.evidence | type == "string" and length > 0)))
+          ' "$proof" > /dev/null
+          printf 'gateway=%s\n' "$(jq -er .gateway "$proof")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: candidate
+          ref: f14d7d05f0d0563767c1053d7e0ec481377e89ef
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Compile the release without signing
+        working-directory: candidate
+        env:
+          SCENEVIBE_EVENT_004_GATEWAY: ${{ steps.evidence.outputs.gateway }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f14d7d05f0d0563767c1053d7e0ec481377e89ef
+          source qualification/cloud-resource001b/profile.sh
+          sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+          gradle --no-daemon --max-workers=2 -PscenevibeQualificationUnsigned=true \
+            -PscenevibePublicAcquisition003=true -PscenevibeManualInbox004c=true assembleTvux002
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 46308225396
+          github-token: ${{ github.token }}
+          name: scenevibe-companion-v43-001c-recovery-qualification
+          path: candidate/signed-input
+      - name: Apply and verify historical M5 signature
+        working-directory: candidate
+        env:
+          SCENEVIBE_ANDROID_KEYSTORE_BASE64: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_BASE64 }}
+          SCENEVIBE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_PASSWORD }}
+          SCENEVIBE_ANDROID_KEY_ALIAS: ${{ secrets.SCENEVIBE_ANDROID_KEY_ALIAS }}
+          SCENEVIBE_ANDROID_KEY_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="${ANDROID_HOME:?}/build-tools/34.0.0"
+          output=m5-proof
+          unsigned=app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk
+          baseline=signed-input/scenevibe-companion-v43-001c-recovery-qualification.apk
+          apk="$output/scenevibe-companion-v44-m5.apk"
+          certificate=f908bf564ed97ba67e02b1ebc89eb0239cf980752587f55eb9ec0419791a2e9c
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$output"
+          printf '%s  %s\n' 5a6829383ffe5d489cf28dfb965e0930012ebe83e75c26781197fb1282151699 "$baseline" | sha256sum -c -
+          sed -n '/^verify()/,/^}/p; /^sign()/,/^}/p' qualification/viewer001c/sign.sh > "$tmp/m5-functions.sh"
+          source "$tmp/m5-functions.sh"
+          verify "$baseline" 43
+          printf '%s' "${SCENEVIBE_ANDROID_KEYSTORE_BASE64:?}" | base64 -d > "$tmp/m5.jks"
+          sign "$unsigned" "$apk"
+          verify "$apk" 44
+          grep -Fq "versionName='0.8.2-event-driven-local-track-v44-qualification'" "$output/v44-badging.txt"
+          for version in 43 44; do
+            awk -F "'" '/^uses-permission/ {print $2}' "$output/v$version-badging.txt" | sort -u > "$output/v$version-permissions.txt"
+            test -s "$output/v$version-permissions.txt"
+          done
+          # ACCESS_NETWORK_STATE is granted at installation by Android and has no user prompt.
+          test -z "$(comm -23 "$output/v43-permissions.txt" "$output/v44-permissions.txt")"
+          test "$(comm -13 "$output/v43-permissions.txt" "$output/v44-permissions.txt")" = android.permission.ACCESS_NETWORK_STATE
+          cp ../qualification/event-driven004/hosted-e2e.qualified.json "$output/"
+          (cd "$output" && sha256sum scenevibe-companion-v44-m5.apk > SHA256SUMS)
+          printf 'android=%s\nworkflow=%s\nrun=%s\nbaseline=46308225396\n' "$(git rev-parse HEAD)" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$output/provenance.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scenevibe-companion-v44-m5
+          path: candidate/m5-proof/
+          if-no-files-found: error
+          retention-days: 30
