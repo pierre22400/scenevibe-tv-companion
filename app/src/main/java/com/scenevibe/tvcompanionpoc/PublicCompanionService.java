@@ -5,6 +5,8 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -43,14 +45,12 @@ public final class PublicCompanionService extends Service {
     private final Map<TvEventChannel.Scope, TvEventChannel> eventChannels = new EnumMap<>(TvEventChannel.Scope.class);
     private final Map<TvEventChannel.Scope, TvFirst008State> eventIdentities = new EnumMap<>(TvEventChannel.Scope.class);
     private final Map<TvEventChannel.Scope, JSONObject> eventBindings = new EnumMap<>(TvEventChannel.Scope.class);
-    private final EnumSet<TvEventChannel.Scope> awaitingSubscription = EnumSet.noneOf(TvEventChannel.Scope.class);
     private final EnumSet<TvEventChannel.Scope> wakeScopes = EnumSet.noneOf(TvEventChannel.Scope.class);
     private final Handler eventMain = new Handler(Looper.getMainLooper());
     private final Runnable groupedWake = this::readEventInbox;
     private TvEventGateway004 gateway;
     private ExecutorService eventWorker;
     private boolean eventBusy;
-    private boolean wakeRecovery;
     private long eventJitter = ThreadLocalRandom.current().nextLong(1_500L);
     private boolean serviceDestroyed;
 
@@ -146,6 +146,8 @@ public final class PublicCompanionService extends Service {
 
     private TvCloudPollScheduler polling;
     private TvCloudPowerMonitor power;
+    private ConnectivityManager connectivity;
+    private ConnectivityManager.NetworkCallback networkCallback;
 
     /** Installe un seul observateur local et un seul ordonnanceur pour le service. */
     private void startPowerMonitoring() {
@@ -164,8 +166,6 @@ public final class PublicCompanionService extends Service {
             if (standby) {
                 eventMain.removeCallbacks(groupedWake);
                 wakeScopes.clear();
-                awaitingSubscription.clear();
-                wakeRecovery = false;
             }
             if (BuildConfig.EVENT_004_GATEWAY.isEmpty()) {
                 for (TvEventChannel channel : eventChannels.values()) channel.powerChanged(standby);
@@ -176,7 +176,6 @@ public final class PublicCompanionService extends Service {
                     states.forEach(this::attachGatewayChannel);
                 }
                 for (TvEventChannel channel : eventChannels.values()) channel.powerChanged(standby, eventJitter);
-                if (!standby && gateway != null) startWakeRecovery();
             }
         });
     }
@@ -212,49 +211,58 @@ public final class PublicCompanionService extends Service {
         eventIdentities.remove(scope);
         eventBindings.remove(scope);
         wakeScopes.remove(scope);
-        awaitingSubscription.remove(scope);
         JSONObject binding = state.read("identity");
         if (binding == null) return;
         if (gateway == null) {
-            gateway = new TvEventGateway004(BuildConfig.EVENT_004_GATEWAY, polling.gate());
+            gateway = new TvEventGateway004(BuildConfig.EVENT_004_GATEWAY, polling.gate(),
+                    new SecretStore.AndroidKeyStoreSecretStore(this));
             eventWorker = Executors.newSingleThreadExecutor();
+            watchEventNetwork();
         }
         TvEventGateway004 currentGateway = gateway;
         eventIdentities.put(scope, state);
         eventBindings.put(scope, binding);
         TvEventChannel channel = new TvEventChannel(eventMain, polling.gate(), TvEventGateway004.BROKER,
-                () -> currentGateway.ticket(scope, state, binding),
+                replace -> currentGateway.ticket(scope, state, binding, replace),
                 () -> TvEventGateway004.unchanged(state, binding),
-                () -> subscribed(scope), () -> queueEventWake(scope));
+                null, () -> queueEventWake(scope));
         eventChannels.put(scope, channel);
         channel.powerChanged(!polling.gate().permitsNetwork(), eventJitter);
-        if (polling.gate().permitsNetwork()) startWakeRecovery();
     }
 
-    /** Le réveil rattrape aussi les commandes si Cloudflare ne répond pas. */
-    private void startWakeRecovery() {
-        wakeRecovery = true;
-        awaitingSubscription.addAll(eventIdentities.keySet());
-        wakeScopes.addAll(eventIdentities.keySet());
-        eventMain.removeCallbacks(groupedWake);
-        eventMain.postDelayed(groupedWake, 4_000L);
-    }
+    /** Réarme les canaux au retour du réseau et attend le marqueur d'abonnement avant tout accès Cloud. */
+    private void watchEventNetwork() {
+        connectivity = getSystemService(ConnectivityManager.class);
+        if (connectivity == null) return;
+        Network initial = connectivity.getActiveNetwork();
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            private Network last = initial;
 
-    /** Ferme la fenêtre de course entre le rattrapage et un abonnement tardif. */
-    private void subscribed(TvEventChannel.Scope scope) {
-        if (!wakeRecovery) { queueEventWake(scope); return; }
-        awaitingSubscription.remove(scope);
-        if (awaitingSubscription.isEmpty()) {
-            eventMain.removeCallbacks(groupedWake);
-            eventMain.post(groupedWake);
-        }
+            /** Un retour de réseau relance uniquement les canaux inactifs, sans polling. */
+            @Override public void onAvailable(Network network) {
+                if (network.equals(last)) return;
+                last = network;
+                eventMain.post(() -> {
+                    if (gateway == null || !polling.gate().permitsNetwork()) return;
+                    long delay = ThreadLocalRandom.current().nextLong(1_500L);
+                    for (TvEventChannel channel : eventChannels.values()) channel.networkAvailable(delay);
+                });
+            }
+
+            /** Permet de reconnaître le retour d'une interface qui vient de disparaître. */
+            @Override public void onLost(Network network) {
+                if (network.equals(last)) last = null;
+            }
+        };
+        try { connectivity.registerDefaultNetworkCallback(networkCallback); }
+        catch (RuntimeException unavailable) { networkCallback = null; }
     }
 
     /** Limite les indices ordinaires et les reconnexions à leur seule autorité. */
     private void queueEventWake(TvEventChannel.Scope scope) {
         if (gateway == null || !polling.gate().permitsNetwork() || serviceDestroyed) return;
         wakeScopes.add(scope);
-        if (!eventBusy && !wakeRecovery) {
+        if (!eventBusy) {
             eventMain.removeCallbacks(groupedWake);
             eventMain.postDelayed(groupedWake, 100L);
         }
@@ -267,8 +275,6 @@ public final class PublicCompanionService extends Service {
         Map<TvEventChannel.Scope, TvFirst008State> sources = new EnumMap<>(TvEventChannel.Scope.class);
         for (TvEventChannel.Scope scope : wakeScopes) sources.put(scope, eventIdentities.get(scope));
         wakeScopes.clear();
-        awaitingSubscription.clear();
-        wakeRecovery = false;
         eventBusy = true;
         eventWorker.execute(() -> {
             Map<TvEventChannel.Scope, JSONObject> result;
@@ -296,8 +302,8 @@ public final class PublicCompanionService extends Service {
         eventChannels.clear();
         eventIdentities.clear();
         eventBindings.clear();
-        awaitingSubscription.clear();
-        wakeRecovery = false;
+        if (connectivity != null && networkCallback != null) connectivity.unregisterNetworkCallback(networkCallback);
+        networkCallback = null;
         eventMain.removeCallbacks(groupedWake);
         wakeScopes.clear();
         if (gateway != null) gateway.close();

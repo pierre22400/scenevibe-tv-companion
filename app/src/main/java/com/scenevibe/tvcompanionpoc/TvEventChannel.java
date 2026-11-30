@@ -31,7 +31,7 @@ final class TvEventChannel implements AutoCloseable {
     /** Charge un ticket jetable avec le credential de TV déjà présent dans le magasin. */
     interface TicketIssuer {
         /** Interroge l'autorité seulement au départ d'une nouvelle connexion. */
-        Ticket request() throws Exception;
+        Ticket request(boolean replace) throws Exception;
     }
 
     /** Ticket synthétique provisionné en mémoire par la composition de qualification. */
@@ -85,6 +85,8 @@ final class TvEventChannel implements AutoCloseable {
     private long openedAt = -1L;
     private boolean closed;
     private long attemptVersion;
+    private boolean refreshUsed;
+    private boolean replaceTicket;
 
     /** Lie un récepteur à son unique canal, sans accès au renderer ni au cache. */
     TvEventChannel(Handler main, TvCloudGate gate, String endpoint, Ticket ticket,
@@ -129,6 +131,8 @@ final class TvEventChannel implements AutoCloseable {
         disconnect();
         if (!standby && !closed) {
             attempts = 0;
+            refreshUsed = false;
+            replaceTicket = false;
             main.postDelayed(retry, openingDelay);
         }
     }
@@ -139,14 +143,16 @@ final class TvEventChannel implements AutoCloseable {
         attempts++;
         if (issuer != null) {
             long version = ++attemptVersion;
-            ticketWorker.execute(() -> fetchTicket(version));
+            boolean replace = replaceTicket;
+            replaceTicket = false;
+            ticketWorker.execute(() -> fetchTicket(version, replace));
         } else startSocket();
     }
 
     /** Rejette une réponse devenue obsolète après une veille ou un changement de génération. */
-    private void fetchTicket(long version) {
+    private void fetchTicket(long version, boolean replace) {
         Ticket issued;
-        try { issued = issuer.request(); }
+        try { issued = issuer.request(replace); }
         catch (Exception unavailable) { issued = null; }
         Ticket answer = issued;
         main.post(() -> {
@@ -166,7 +172,10 @@ final class TvEventChannel implements AutoCloseable {
         Request request = new Request.Builder().url(endpoint).header("Authorization", ticket.authorization).build();
         socket = client.newWebSocket(request, new WebSocketListener() {
             /** Rattrape un signal perdu après reconnexion. */
-            @Override public void onOpen(WebSocket ws, Response response) { main.post(() -> opened(ws)); }
+            @Override public void onOpen(WebSocket ws, Response response) {
+                String pending = response.header("x-scenevibe-pending");
+                main.post(() -> opened(ws, pending));
+            }
             /** Livre seulement un message texte provenant de la connexion courante. */
             @Override public void onMessage(WebSocket ws, String text) { main.post(() -> receive(ws, text)); }
             /** Ferme la connexion courante et privilégie le backoff. */
@@ -175,24 +184,30 @@ final class TvEventChannel implements AutoCloseable {
             }
             /** Distingue un refus d'autorité d'une erreur de transport. */
             @Override public void onFailure(WebSocket ws, Throwable error, Response response) {
-                boolean denied = response != null && (response.code() == 401 || response.code() == 403);
-                main.post(() -> interrupted(ws, denied));
+                int status = response == null ? 0 : response.code();
+                main.post(() -> rejected(ws, status));
             }
         });
     }
 
     /** Confirme l'admission à la livraison et prépare une expiration locale unique. */
-    private void opened(WebSocket ws) {
+    private void opened(WebSocket ws, String pending) {
         if (ws != socket) return;
         if (!admitted()) { disconnect(); return; }
         main.postDelayed(expire, Math.max(1L, ticket.expiresElapsed - SystemClock.elapsedRealtime()));
         openedAt = SystemClock.elapsedRealtime();
-        // Une lecture après abonnement couvre la fenêtre entre le réveil et la confirmation du socket.
-        afterOpen.run();
+        // Le banc 004 conserve son rappel. La reprise 004-B ne lit que si l'ouverture contient un indice.
+        if (afterOpen != null) afterOpen.run();
+        if (pending != null) receive(ws, pending, true);
     }
 
     /** Rejette un signal obsolète, rejoué ou hors schéma avant toute récupération HTTPS. */
     private void receive(WebSocket ws, String text) {
+        receive(ws, text, false);
+    }
+
+    /** Une reprise peut retenter un indice dont la récupération précédente a été interrompue. */
+    private void receive(WebSocket ws, String text, boolean recovery) {
         if (ws != socket || !admitted() || text.length() > 160) return;
         try {
             JSONObject hint = new JSONObject(text);
@@ -208,12 +223,30 @@ final class TvEventChannel implements AutoCloseable {
             for (Iterator<Long> it = seen.values().iterator(); it.hasNext();) {
                 if (it.next() <= elapsed) it.remove();
             }
-            if (seen.containsKey(id) || seen.size() >= MAX_SEEN) return;
+            if (!recovery && (seen.containsKey(id) || seen.size() >= MAX_SEEN)) return;
+            if (seen.size() >= MAX_SEEN && !seen.containsKey(id)) seen.remove(seen.keySet().iterator().next());
             seen.put(id, elapsed + exp - now);
             discover.run();
         } catch (org.json.JSONException invalid) {
             // Le broker ne transmet aucun autre format.
         }
+    }
+
+    /** Autorise une seule réémission après rotation de clé et maintient l'interdiction lors d'une révocation. */
+    private void rejected(WebSocket ws, int status) {
+        if (ws != socket) return;
+        if (status == 401 && issuer != null && !refreshUsed) {
+            refreshUsed = true;
+            replaceTicket = true;
+            interrupted(ws, false);
+            return;
+        }
+        interrupted(ws, status == 401 || status == 403);
+    }
+
+    /** Réarme seulement une socket coupée lorsqu'Android signale un nouveau réseau utilisable. */
+    void networkAvailable(long openingDelay) {
+        if (socket == null && canConnect() && !closed) powerChanged(false, openingDelay);
     }
 
     /** Autorise l'indice uniquement pour l'installation en cours, avec deux dates limites. */

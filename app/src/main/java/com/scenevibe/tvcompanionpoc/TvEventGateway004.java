@@ -24,8 +24,10 @@ final class TvEventGateway004 implements AutoCloseable {
     static final String BROKER = "wss://snowy-darkness-cc96.pierredenisfr.workers.dev/listen";
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final int RESPONSE_LIMIT = 1_048_576;
+    private static final long MAX_RESUME_MS = 7L * 24L * 60L * 60L * 1_000L;
     private final String origin;
     private final TvCloudGate gate;
+    private final SecretStore ticketStore;
     private final Object ticketsLock = new Object();
     private final ScheduledExecutorService ticketBatch = Executors.newSingleThreadScheduledExecutor();
     private final Map<TvEventChannel.Scope, Admission> pending = new EnumMap<>(TvEventChannel.Scope.class);
@@ -48,25 +50,54 @@ final class TvEventGateway004 implements AutoCloseable {
     }
 
     /** Limite les credentials persistés au seul Preview désigné. */
-    TvEventGateway004(String origin, TvCloudGate gate) {
+    TvEventGateway004(String origin, TvCloudGate gate, SecretStore ticketStore) {
         if (!origin.matches("https://scenevibe-operator-disposable-[a-z0-9]+-archc-ode\\.vercel\\.app"))
             throw new IllegalArgumentException("SCENEVIBE_004_GATEWAY");
         this.origin = origin;
         this.gate = gate;
+        this.ticketStore = ticketStore;
     }
 
     /** Conserve la représentation serveur de chacune des trois autorités. */
     private static String key(TvEventChannel.Scope scope) { return scope.name().toLowerCase(Locale.ROOT); }
 
     /** Réutilise le bearer local et valide les bornes de l'ouverture sans demander d'appairage. */
-    TvEventChannel.Ticket ticket(TvEventChannel.Scope scope, TvFirst008State state, JSONObject binding) throws Exception {
+    TvEventChannel.Ticket ticket(TvEventChannel.Scope scope, TvFirst008State state, JSONObject binding, boolean replace) throws Exception {
         Admission admission = new Admission(state, binding);
+        if (!replace) {
+            TvEventChannel.Ticket saved = storedTicket(scope, admission);
+            if (saved != null) return saved;
+        }
         synchronized (ticketsLock) {
             if (closed || pending.containsKey(scope)) throw new IllegalStateException("EVENT_004_UNAVAILABLE");
             if (pending.isEmpty()) ticketBatch.schedule(this::issueBatch, 150, TimeUnit.MILLISECONDS);
             pending.put(scope, admission);
         }
         return admission.result.get(13, TimeUnit.SECONDS);
+    }
+
+    /** Lie un ticket stocké à l'origine et à la même association chiffrée, même après redémarrage. */
+    private TvEventChannel.Ticket storedTicket(TvEventChannel.Scope scope, Admission admission) throws Exception {
+        String raw = ticketStore.get("event004b." + key(scope));
+        if (raw == null) return null;
+        JSONObject record = new JSONObject(raw);
+        if (!origin.equals(record.optString("origin")) || !admission.binding.optString("deviceId").equals(record.optString("deviceId"))
+                || !admission.binding.optString("generation").equals(record.optString("generation"))
+                || !unchanged(admission.state, admission.binding)) return null;
+        JSONObject proof = record.optJSONObject("proof");
+        if (proof == null || proof.optLong("sessionUntil") <= System.currentTimeMillis())
+            throw new IllegalStateException("EVENT_004_ASSOCIATION_EXPIRED");
+        return verifiedTicket(proof, admission);
+    }
+
+    /** Persiste la réponse sans modifier les préférences, l'identité ni le cache de Track. */
+    private void saveTicket(TvEventChannel.Scope scope, Admission admission, JSONObject proof) throws Exception {
+        JSONObject record = new JSONObject().put("origin", origin)
+                .put("deviceId", admission.binding.getString("deviceId"))
+                .put("generation", admission.binding.getString("generation"))
+                .put("proof", proof == null ? JSONObject.NULL : proof);
+        if (!ticketStore.put("event004b." + key(scope), record.toString()))
+            throw new IllegalStateException("EVENT_004_TICKET_DURABILITY");
     }
 
     /** Regroupe les ouvertures simultanées et laisse chaque refus dans sa seule autorité. */
@@ -89,7 +120,15 @@ final class TvEventGateway004 implements AutoCloseable {
             for (Map.Entry<TvEventChannel.Scope, Admission> item : batch.entrySet()) {
                 Admission admission = item.getValue();
                 if (admission.result.isDone()) continue;
-                try { admission.result.complete(verifiedTicket(admitted(response, item.getKey()), admission)); }
+                try {
+                    JSONObject row = response.optJSONObject(key(item.getKey()));
+                    JSONObject proof = admitted(response, item.getKey());
+                    if (row != null && "denied".equals(row.optString("state")) && unchanged(admission.state, admission.binding))
+                        saveTicket(item.getKey(), admission, null);
+                    TvEventChannel.Ticket ticket = verifiedTicket(proof, admission);
+                    if (proof.optBoolean("resume")) saveTicket(item.getKey(), admission, proof);
+                    admission.result.complete(ticket);
+                }
                 catch (Exception denied) { admission.result.completeExceptionally(denied); }
             }
         } catch (Exception unavailable) {
@@ -101,13 +140,16 @@ final class TvEventGateway004 implements AutoCloseable {
     private TvEventChannel.Ticket verifiedTicket(JSONObject result, Admission admission) throws Exception {
         JSONObject binding = admission.binding;
         if (result == null || !unchanged(admission.state, binding)) throw new IllegalStateException("EVENT_004_UNAVAILABLE");
-        MultimediaDeliveryProfile.closed(result, "endpoint", "ticket", "connectUntil", "sessionUntil");
+        boolean reusable = Boolean.TRUE.equals(result.opt("resume"));
+        if (reusable) MultimediaDeliveryProfile.closed(result, "endpoint", "ticket", "connectUntil", "sessionUntil", "resume");
+        else MultimediaDeliveryProfile.closed(result, "endpoint", "ticket", "connectUntil", "sessionUntil");
         String token = result.getString("ticket");
         long connect = result.getLong("connectUntil");
         long session = result.getLong("sessionUntil");
         long now = System.currentTimeMillis();
         if (!BROKER.equals(result.getString("endpoint")) || !token.matches("[A-Za-z0-9+/]{1,720}\\.[a-f0-9]{64}")
-                || connect <= now || connect > now + 120_000 || session < connect || session > 9_007_199_254_740_991L)
+                || connect <= now || connect > now + (reusable ? MAX_RESUME_MS : 120_000L)
+                || session < connect || session > 9_007_199_254_740_991L || reusable && session != connect)
             throw new IllegalArgumentException("EVENT_004_TICKET_REFUSED");
         return new TvEventChannel.Ticket("Bearer " + token, connect, session,
                 binding.getString("deviceId"), binding.getString("generation"));
