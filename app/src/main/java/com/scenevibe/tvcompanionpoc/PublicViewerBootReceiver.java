@@ -21,7 +21,8 @@ public final class PublicViewerBootReceiver extends BroadcastReceiver {
         PublicCompanionService.resumeStudio(app,false);
         if (!Settings.canDrawOverlays(app) || !NotificationAccess.isGranted(app)) return;
         try {
-            if (PublicCompanionService.hasHistoricalIdentity(app)
+            if (BuildConfig.PUBLIC_ACQUISITION_003 && PublicLocalAcquisition.canRestore(app)
+                    || PublicCompanionService.hasHistoricalIdentity(app)
                     || (!BuildConfig.PUBLIC_VIEWER_ORIGIN.isEmpty() && PublicCompanionOwner.identityState(app).read("identity") != null)) {
                 app.startForegroundService(new Intent(app, PublicCompanionService.class));
                 Log.i("SceneVibePublic", "PUBLIC_RECEIVER_BOOT_START_REQUESTED");

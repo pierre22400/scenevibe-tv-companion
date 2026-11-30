@@ -49,6 +49,10 @@ final class PublicCompanionOwner implements AutoCloseable {
     private TvCloudPollScheduler.Slot scheduledPoll;
     private boolean eventDiscovery;
     private boolean retryDiscovery;
+    private PublicLocalAcquisition acquisition;
+    private boolean localRestored;
+    private volatile boolean pairingRequested;
+    private boolean armingDelivery;
     private String associationDevice, associationGeneration;
     private long associationCheckedAt = -1, associationWake = -1;
     private String qualificationStage = "idle";
@@ -103,6 +107,58 @@ final class PublicCompanionOwner implements AutoCloseable {
         viewerPreferences=BuildConfig.PUBLIC_VIEWER_001?new PublicViewerPreferences(this.context):null;
     }
 
+    /** Configure le parcours autonome avant d'inscrire le slot réseau. */
+    void useLocalAcquisition(PublicLocalAcquisition local, boolean pairing) {
+        acquisition=local;
+        pairingRequested=pairing;
+    }
+
+    /** Un code neuf n'apparaît que sur demande explicite en mode autonome. */
+    void requestPairing() {
+        pairingRequested=true;
+        requestDiscovery();
+    }
+
+    /** Relit les octets avant toute requête et conserve l'arrêt volontaire du spectateur. */
+    private void restoreLocalAcquisition() throws Exception {
+        PublicLocalAcquisition.Receipt receipt=acquisition.read();
+        PublicMultimediaCache source;
+        PublicMultimediaCache.Prepared ready;
+        if (receipt==null) {
+            String generation=new MultimediaCacheDomain(context,true,acquisition).current();
+            if (generation==null) return;
+            source=new PublicMultimediaCache(context,generation,acquisition);
+            ready=source.read();
+            JSONObject preference=commandMetadata.read("publicPreferences");
+            if (ready==null || !PublicLocalAcquisition.legacyMatches(preference,ready.binding)) return;
+            acquisition.confirm(ready,historical,true);
+        } else {
+            if (receipt.historical!=historical) return;
+            source=new PublicMultimediaCache(context,receipt.binding.generation,acquisition);
+            ready=source.readAcquired(receipt);
+        }
+        if (ready==null) return;
+        observeAcquired(ready);
+        if (viewerPreferences==null) return;
+        viewerPreferences.initialize(commandMetadata.read("publicPreferences"));
+        onMain(()->{
+            android.content.SharedPreferences playback=context.getSharedPreferences("public001d_playback",0);
+            if (!ready.binding.command.equals(playback.getString("stoppedCommand",""))
+                    && (viewerPreferences.text() || viewerPreferences.audio())
+                    && TvFirst009TextServiceOwner.publicCommand()==null && hasEffectPermissions())
+                TvFirst009TextServiceOwner.requestPublicStart(context,new PublicRuntimeReference(ready,viewerPreferences,acquisition));
+            return true;
+        });
+    }
+
+    /** Le succès d'un rattrapage ne fractionne pas la preuve de restitution locale. */
+    private void observeAcquired(PublicMultimediaCache.Prepared ready) {
+        if (!acquisition.selected(ready)) return;
+        cachedEntry=new PublicLibraryEntry(ready.binding.command,ready.track.title(),ready.track.revision,
+                PublicLibraryEntry.State.VERIFIED,Long.MAX_VALUE,ready.track.publicLibraryDetails());
+        publishLibrary();
+    }
+
     /** Démarre le suivi du grant existant ou affiche automatiquement un seul code temporaire. */
     void start(){
         qualificationTrace("worker-start");
@@ -118,7 +174,7 @@ final class PublicCompanionOwner implements AutoCloseable {
         if (scheduledPoll != null) return;
         gate = scheduler.gate();
         client.useGate(gate);
-        eventDiscovery = events;
+        eventDiscovery = events || acquisition!=null;
         scheduledPoll = scheduler.registerRequested((requested, complete) -> {
             if (closed) { complete.accept(TvCloudPollingPolicy.IDLE_MS); return; }
             try {
@@ -140,11 +196,12 @@ final class PublicCompanionOwner implements AutoCloseable {
 
     /** Distingue réception active, code, suivi et repos sans changer la durée des grants. */
     private long coordinatedDelay() {
-        if (failedPolls > 0 && (!eventDiscovery || failedPolls < TvCloudPollingPolicy.MAX_FAILURES || prepared != null))
+        if (acquisition!=null && failedPolls>0 && !retryDiscovery && code.isEmpty()) return TvCloudPollScheduler.WAIT_FOR_EVENT;
+        if (failedPolls > 0 && (!eventDiscovery || failedPolls < TvCloudPollingPolicy.MAX_FAILURES || acquisition==null && prepared != null))
             return TvCloudPollingPolicy.retryDelay(failedPolls);
         if (!code.isEmpty()) return 1_500L;
         if (followUp) return TvCloudPollingPolicy.PROGRESS_MS;
-        if (activeReference || deliveryPending || (eventDiscovery && prepared != null)) return TvCloudPollingPolicy.ACTIVE_MS;
+        if (deliveryPending || (acquisition==null && (activeReference || eventDiscovery && prepared != null))) return TvCloudPollingPolicy.ACTIVE_MS;
         if (eventDiscovery) return TvCloudPollScheduler.WAIT_FOR_EVENT;
         return TvCloudPollingPolicy.IDLE_MS;
     }
@@ -229,18 +286,19 @@ final class PublicCompanionOwner implements AutoCloseable {
         catch(TvCloudGate.Suspended standby) { /* Admission resumes on the next native wake. */ }
         catch(Exception refused){
             failedPolls=Math.min(scheduledPoll==null?4:TvCloudPollingPolicy.MAX_FAILURES,failedPolls+1);
-            retryDiscovery=eventDiscovery && discover && failedPolls<TvCloudPollingPolicy.MAX_FAILURES;
+            retryDiscovery=eventDiscovery && discover && failedPolls<TvCloudPollingPolicy.MAX_FAILURES
+                    && (acquisition==null || deliveryPending || armingDelivery);
             String reason=refused.getMessage();
             qualificationTrace("retry stage=" + qualificationStage.split(" ", 2)[0] + " count=" + failedPolls
                     + " exception=" + refused.getClass().getSimpleName()
                     + (reason != null && reason.matches("PUBLIC_[A-Z0-9_]+|REVOKED|[A-Z_]+_TIMEOUT") ? " code=" + reason : ""));
             if(reason!=null && (reason.contains("HTTP_401") || reason.contains("HTTP_403") || reason.equals("REVOKED"))){
                 revoked=true;status="Association expirée ou révoquée.";
-                if(cachedEntry!=null)cachedEntry=cachedEntry.withState(PublicLibraryEntry.State.UNAVAILABLE,0);
+                if(acquisition==null && cachedEntry!=null)cachedEntry=cachedEntry.withState(PublicLibraryEntry.State.UNAVAILABLE,0);
                 if(pendingEntry!=null)pendingEntry=pendingEntry.withState(PublicLibraryEntry.State.UNAVAILABLE,0);
             }else{
                 status="Catalogue momentanément indisponible · cache conservé.";
-                if(cachedEntry!=null && cachedEntry.state==PublicLibraryEntry.State.VERIFIED)
+                if(acquisition==null && cachedEntry!=null && cachedEntry.state==PublicLibraryEntry.State.VERIFIED)
                     cachedEntry=cachedEntry.withState(PublicLibraryEntry.State.CHECKING,0);
                 libraryCheckedAt=-1L;
                 if(pendingEntry!=null && pendingEntry.state==PublicLibraryEntry.State.DOWNLOADING)
@@ -287,14 +345,23 @@ final class PublicCompanionOwner implements AutoCloseable {
     /** Revalide automatiquement possession et génération avant de traiter les commandes publiques. */
     private void step(boolean discover) throws Exception {
         if(closed)return;
+        if (acquisition!=null && !localRestored) {
+            localRestored=true;
+            try { restoreLocalAcquisition(); }
+            catch (Exception invalidLocal) { qualificationTrace("public-acquisition-restore-refused"); }
+        }
+        if (acquisition!=null && !discover) return;
         qualificationTrace("identity");
         JSONObject identity=client.identity();
         if(identity==null){
-            cachedEntry=null;pendingEntry=null;publishLibrary();
-            if(!historical)pairing();
-            else {revoked=true;status="Association historique indisponible.";}
+            if (acquisition==null) cachedEntry=null;
+            pendingEntry=null;publishLibrary();
+            if(!historical && (acquisition==null || pairingRequested))pairing();
+            else if (historical) {revoked=true;status="Association historique indisponible.";}
+            else status="Télévision non associée.";
             return;
         }
+        pairingRequested=false;
         refreshAssociation(identity);
         checkBrowserPairing();
         if(viewerPreferences!=null)viewerPreferences.initialize(historical
@@ -304,16 +371,22 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(cacheGeneration!=null && !generation.equals(cacheGeneration)){
             if(reference!=null)reference.invalidate();
             reference=null;cache=null;prepared=null;
-            cachedEntry=null;pendingEntry=null;publishLibrary();
+            if (acquisition==null) cachedEntry=null;
+            pendingEntry=null;publishLibrary();
         }
         if(cache==null){
             qualificationTrace("cache-reopen");
-            cache=new PublicMultimediaCache(context,generation);cacheGeneration=generation;prepared=cache.read();
+            cache=new PublicMultimediaCache(context,generation,acquisition);cacheGeneration=generation;
+            try { prepared=cache.read(); }
+            catch (Exception invalidCache) {
+                if (acquisition==null) throw invalidCache;
+                prepared=null;
+            }
             restored=prepared!=null;
         }
         if(prepared!=null && !cache.matches(prepared.binding)){
             invalidateReference();
-            prepared=null;cachedEntry=null;publishLibrary();
+            prepared=null;if(acquisition==null)cachedEntry=null;publishLibrary();
         }
         activeReference=reference!=null && (scheduledPoll==null ||
                 onMain(() -> reference.prepared.binding.command.equals(TvFirst009TextServiceOwner.publicCommand())));
@@ -321,7 +394,7 @@ final class PublicCompanionOwner implements AutoCloseable {
         // Le cache inactif est contrôlé sans doubler les contrôles de lecture déjà planifiés.
         boolean validateForLibrary=viewerPreferences!=null && (libraryCheckedAt<0
                 || SystemClock.elapsedRealtime()-libraryCheckedAt>=LIBRARY_RECHECK_MS);
-        boolean validateBeforePoll=restored || validateForPlayback || validateForLibrary;
+        boolean validateBeforePoll=acquisition==null && (restored || validateForPlayback || validateForLibrary);
         if(prepared!=null && validateBeforePoll){
             if(historical && prepared.binding.expires<=System.currentTimeMillis()){
                 observeCache(prepared,PublicLibraryEntry.State.UNAVAILABLE);
@@ -343,7 +416,7 @@ final class PublicCompanionOwner implements AutoCloseable {
                 }
             }
         }
-        if(reference!=null)reference.renewed(effectDeadline(reference.prepared.binding));
+        if(reference!=null && acquisition==null)reference.renewed(effectDeadline(reference.prepared.binding));
         if (!discover) return;
         qualificationTrace("poll-request");
         JSONObject polled=client.json("poll",new JSONObject());
@@ -354,7 +427,8 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(command==null){
             pendingEntry=null;publishLibrary();
             if(prepared==null)status="Télévision associée · choisis une Track depuis le catalogue.";
-            else restorePreferences();
+            else if (acquisition==null)restorePreferences();
+            armingDelivery=false;
             return;
         }
         deliveryPending=!"armed".equals(command.optString("state")) && !"cached".equals(command.optString("state"));
@@ -405,12 +479,14 @@ final class PublicCompanionOwner implements AutoCloseable {
             status="Téléchargement et vérification TEXT/AUDIO…";
             observePending(binding,PublicLibraryEntry.State.DOWNLOADING);
             try{
-                if(automatic && cache.matches(binding)){
+                if(acquisition==null && automatic && cache.matches(binding)){
                     prepared=cache.read();validateCached(prepared);client.receipt(binding,"cached");
-                }else prepared=cache.download(client,binding,this::sessionBusy);
+                }else prepared=cache.download(client,binding,this::sessionBusy,historical);
                 qualificationTrace("cache-receipt " + binding.command);
                 pendingEntry=null;
-                observeCache(prepared,PublicLibraryEntry.State.VERIFIED);
+                if(acquisition==null)observeCache(prepared,PublicLibraryEntry.State.VERIFIED);
+                else observeAcquired(prepared);
+                armingDelivery=true;
                 reference=null;
                 followUp=true;status="Track téléchargée et vérifiée.";
             }catch(Exception refused){
@@ -434,6 +510,14 @@ final class PublicCompanionOwner implements AutoCloseable {
             return;
         }
         if(prepared==null || !binding.same(prepared.binding))return;
+        if(acquisition!=null && !acquisition.selected(prepared)){
+            // Récupère un reçu Cloud réellement confirmé dont la réponse avait été perdue.
+            if(!"cached".equals(command.getString("state")) && !"armed".equals(command.getString("state")))return;
+            prepared=cache.confirmInstalled(binding,historical);
+            observeAcquired(prepared);
+            armingDelivery="cached".equals(command.getString("state"));
+        }
+        if(acquisition!=null && "armed".equals(command.getString("state")) && !armingDelivery)return;
         if((historical || supportsWait) && automatic && "cached".equals(command.getString("state"))){
             String[] reason={""};
             if(onMain(()->{
@@ -447,7 +531,7 @@ final class PublicCompanionOwner implements AutoCloseable {
             }
         }
         pendingEntry=null;publishLibrary();
-        if(!validateBeforePoll && (reference==null || reference.viewerPreferences==null))validateCached(prepared);
+        if(acquisition==null && !validateBeforePoll && (reference==null || reference.viewerPreferences==null))validateCached(prepared);
         android.content.SharedPreferences playback=context.getSharedPreferences("public001d_playback",0);
         boolean stopped=binding.command.equals(playback.getString("stoppedCommand",""));
         if(stopped && "cached".equals(command.getString("state"))
@@ -483,6 +567,7 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(apply(text,audio,binding.version,false)){
             commandMetadata.write("publicPreferences",new JSONObject().put("commandId",binding.command).put("text",text).put("audio",audio));
             if(!"armed".equals(command.getString("state")))client.receipt(binding,"armed");
+            armingDelivery=false;
             status="Réglages appliqués · TEXT "+(text?"ON":"OFF")+" · AUDIO "+(audio?"ON":"OFF");
         }
     }
@@ -582,6 +667,7 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(saved==null || !binding.command.equals(saved.optString("commandId"))
                 || !saved.optBoolean("viewer",false) || text!=saved.optBoolean("text") || audio!=saved.optBoolean("audio"))
             commandMetadata.write("publicPreferences",new JSONObject().put("commandId",binding.command).put("viewer",true).put("text",text).put("audio",audio));
+        armingDelivery=false;
         status="Track prête · TEXT "+(text?"ON":"OFF")+" · AUDIO "+(audio?"ON":"OFF");
     }
 
@@ -616,8 +702,11 @@ final class PublicCompanionOwner implements AutoCloseable {
 
     /** Applique sur le propriétaire UI réel ; le reçu attend l'état natif effectivement pris en compte. */
     private boolean apply(boolean text,boolean audio,long version,boolean automatic) throws Exception {
-        if(reference==null || !reference.prepared.binding.same(prepared.binding))reference=new PublicRuntimeReference(
-                prepared,cache,state,effectDeadline(prepared.binding),()->!closed && !revoked,automatic?viewerPreferences:null);
+        if(acquisition!=null && !acquisition.selected(prepared))return false;
+        if(reference==null || !reference.prepared.binding.same(prepared.binding))reference=acquisition!=null
+                ?new PublicRuntimeReference(prepared,automatic?viewerPreferences:null,acquisition)
+                :new PublicRuntimeReference(prepared,cache,state,effectDeadline(prepared.binding),
+                        ()->!closed && !revoked,automatic?viewerPreferences:null);
         return onMain(()->{
             android.content.SharedPreferences playback=context.getSharedPreferences("public001d_playback",0);
             if(prepared.binding.command.equals(playback.getString("stoppedCommand","")))return false;

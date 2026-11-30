@@ -20,9 +20,16 @@ final class MultimediaCacheDomain {
     private final boolean publicCache;
     private final AndroidInstallationBackend preference;
     final Object writer;
+    private final PublicLocalAcquisition acquisition;
 
     /** Partage la sérialisation des installations et collectes de ce domaine Android. */
     MultimediaCacheDomain(Context context, boolean publicCache) throws IOException {
+        this(context, publicCache, null);
+    }
+
+    /** Le domaine public expérimental protège sa copie acquise durant un transfert. */
+    MultimediaCacheDomain(Context context, boolean publicCache, PublicLocalAcquisition acquisition) throws IOException {
+        this.acquisition=acquisition;
         this.context=context.getApplicationContext();
         this.publicCache=publicCache;
         File candidate=new File(context.getFilesDir(), publicCache?"public001b":"multimedia003d");
@@ -74,11 +81,18 @@ final class MultimediaCacheDomain {
         if(!Thread.holdsLock(writer))throw new IllegalStateException("CACHE_DOMAIN_WRITER_REQUIRED");
         String current=current();
         if(current==null || !generation(current) || MultimediaCacheDirectories.at(root).recoveryUncertain)return;
+        String acquiredGeneration=null;
+        if (acquisition != null) {
+            try {
+                PublicLocalAcquisition.Receipt receipt=acquisition.read();
+                if (receipt != null) acquiredGeneration=receipt.binding.generation;
+            } catch (Exception uncertain) { return; }
+        }
         File[] children=root.listFiles();
         if(children==null)return;
         for(File child:children) {
             String name=child.getName();
-            if(name.equals(current) || !generation(name)
+            if(name.equals(current) || name.equals(acquiredGeneration) || !generation(name)
                     || !Files.isDirectory(child.toPath(),LinkOption.NOFOLLOW_LINKS))continue;
             try {
                 MultimediaCacheDirectories directories=MultimediaCacheDirectories.at(child);

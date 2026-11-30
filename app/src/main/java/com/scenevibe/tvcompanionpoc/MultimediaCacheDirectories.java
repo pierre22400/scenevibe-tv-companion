@@ -102,6 +102,11 @@ final class MultimediaCacheDirectories {
      * connaît le pointeur durable et a terminé tout transfert ou retour arrière.
      */
     synchronized void collect(File current, boolean publicCache) {
+        collect(current, publicCache, null);
+    }
+
+    /** Conserve aussi la dernière acquisition tant que le nouvel ensemble attend le reçu. */
+    synchronized void collect(File current, boolean publicCache, File acquired) {
         if (!Thread.holdsLock(writer)) throw new IllegalStateException("CACHE_WRITER_REQUIRED");
         if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS)) return;
         File[] entries = root.listFiles();
@@ -109,7 +114,7 @@ final class MultimediaCacheDirectories {
         Pattern stage = publicCache ? PUBLIC_STAGE : PRIVATE_STAGE;
         for (File entry : entries) {
             String name = entry.getName();
-            if ((!isSet(name) && !stage.matcher(name).matches()) || entry.equals(current)
+            if ((!isSet(name) && !stage.matcher(name).matches()) || entry.equals(current) || entry.equals(acquired)
                     || pins.containsKey(entry) || !Files.isDirectory(entry.toPath(), LinkOption.NOFOLLOW_LINKS)) continue;
             try {
                 removeDirectory(entry.toPath());

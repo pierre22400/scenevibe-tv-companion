@@ -29,6 +29,7 @@ public final class PublicCompanionService extends Service {
     private static volatile String failure="";
     private PublicCompanionOwner owner;
     private PublicCompanionOwner historical;
+    private PublicLocalAcquisition acquisition;
     private static volatile StudioPrivateReceiver studio;
     static final String SHOW_STUDIO_PAIRING="com.scenevibe.tvcompanionpoc.SHOW_STUDIO_PAIRING";
     static final String SHOW_PUBLIC_PAIRING="com.scenevibe.tvcompanionpoc.SHOW_PUBLIC_PAIRING";
@@ -80,7 +81,8 @@ public final class PublicCompanionService extends Service {
     static void resumeHistorical(android.content.Context context){
         if(!BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C)return;
         try{
-            if(hasHistoricalIdentity(context) && android.provider.Settings.canDrawOverlays(context)
+            if((hasHistoricalIdentity(context) || BuildConfig.PUBLIC_ACQUISITION_003 && PublicLocalAcquisition.canRestore(context))
+                    && android.provider.Settings.canDrawOverlays(context)
                     && NotificationAccess.isGranted(context))
                 context.startForegroundService(new Intent(context,PublicCompanionService.class));
         }catch(RuntimeException unavailable){
@@ -107,7 +109,7 @@ public final class PublicCompanionService extends Service {
 
     /** Installe un seul observateur local et un seul ordonnanceur pour le service. */
     private void startPowerMonitoring() {
-        if (polling != null || !(BuildConfig.CLOUD_RESOURCE_001B || BuildConfig.DEBUG && BuildConfig.EVENT_DRIVEN_002_LOCAL)) return;
+        if (polling != null || !(BuildConfig.CLOUD_RESOURCE_001B || BuildConfig.PUBLIC_ACQUISITION_003 || BuildConfig.DEBUG && BuildConfig.EVENT_DRIVEN_002_LOCAL)) return;
         Handler main = new Handler(Looper.getMainLooper());
         polling = new TvCloudPollScheduler(new TvCloudPollScheduler.Loop() {
             /** L'horloge monotone reste cohérente après veille. */
@@ -147,11 +149,13 @@ public final class PublicCompanionService extends Service {
         manager.createNotificationChannel(new NotificationChannel("public001b","SceneVibe · catalogue public",NotificationManager.IMPORTANCE_LOW));
         startForeground(1032,new Notification.Builder(this,"public001b").setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("SceneVibe · télévision associée").setContentText("Réception des commentaires du catalogue").setOngoing(true).build());
+        if (BuildConfig.PUBLIC_ACQUISITION_003 && acquisition==null) acquisition=new PublicLocalAcquisition(this);
         startPowerMonitoring();
         boolean pair=intent!=null && SHOW_PUBLIC_PAIRING.equals(intent.getAction());
         try{
-            if(historical==null && hasHistoricalIdentity(this)){
+            if(historical==null && (hasHistoricalIdentity(this) || acquisition!=null && BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C)){
                 historical=PublicCompanionOwner.historical(this);
+                historical.useLocalAcquisition(acquisition,false);
                 historical.start(polling, attachEventChannel(TvEventChannel.Scope.HISTORICAL,
                         new TvFirst008State(this), historical::requestDiscovery));
             }
@@ -159,12 +163,13 @@ public final class PublicCompanionService extends Service {
             failure="Réception historique indisponible.";
         }
         try{
-            if(owner==null && (!BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C || pair || ownedFixture!=null
+            if(owner==null && (!BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C || pair || ownedFixture!=null || acquisition!=null
                     || PublicCompanionOwner.identityState(this).read("identity")!=null)){
                 owner=ownedFixture!=null?ownedFixture:new PublicCompanionOwner(this);
+                owner.useLocalAcquisition(acquisition,pair);
                 owner.start(polling, attachEventChannel(TvEventChannel.Scope.VIEWER,
                         PublicCompanionOwner.identityState(this), owner::requestDiscovery));
-            }
+            } else if (owner!=null && pair && acquisition!=null) owner.requestPairing();
         }catch(RuntimeException refused){
             failure="Catalogue public non configuré dans cet environnement.";
         }

@@ -15,6 +15,7 @@ final class PublicRuntimeReference {
     private final PublicMultimediaCache cache;
     private final TvFirst008State state;
     private final BooleanSupplier valid;
+    private final PublicLocalAcquisition acquisition;
     private final long issued=SystemClock.elapsedRealtime();
     private long deadline;
     private boolean invalidated;
@@ -26,13 +27,24 @@ final class PublicRuntimeReference {
     }
     /** Lie les réglages publics uniquement à une admission automatique authentifiée. */
     PublicRuntimeReference(PublicMultimediaCache.Prepared prepared,PublicMultimediaCache cache,TvFirst008State state,long deadline,BooleanSupplier valid,PublicViewerPreferences viewerPreferences){
+        this(prepared,cache,state,deadline,valid,viewerPreferences,null);
+    }
+    /** Porte un accès local dont la seule autorité est le reçu durable déjà relu par le worker. */
+    PublicRuntimeReference(PublicMultimediaCache.Prepared prepared,PublicViewerPreferences viewerPreferences,PublicLocalAcquisition acquisition){
+        this(prepared,null,null,Long.MAX_VALUE,()->true,viewerPreferences,acquisition);
+    }
+    /** Compose les deux politiques en conservant le chemin v43 historique. */
+    private PublicRuntimeReference(PublicMultimediaCache.Prepared prepared,PublicMultimediaCache cache,TvFirst008State state,
+            long deadline,BooleanSupplier valid,PublicViewerPreferences viewerPreferences,PublicLocalAcquisition acquisition) {
         this.prepared=prepared;this.cache=cache;this.state=state;this.deadline=deadline;this.valid=valid;
+        this.acquisition=acquisition;
         this.viewerPreferences=viewerPreferences;
     }
     /** Contrôle la génération et le pointeur installé avant tout effet natif. */
     String invalidReason(long now){
         synchronized(lock){try{
             if(now<issued)return "CONSENT_CLOCK_INVALID";
+            if(acquisition!=null)return !invalidated && acquisition.selected(prepared)?"":"CACHE_BINDING_CHANGED";
             if(now>=deadline)return "CONSENT_EXPIRED";
             if(invalidated || !valid.getAsBoolean())return "AUTHORITY_SUPERSEDED";
             JSONObject identity=state.read("identity");

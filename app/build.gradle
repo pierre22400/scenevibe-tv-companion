@@ -9,6 +9,7 @@ plugins {
  */
 
 def cloudOrigin = providers.environmentVariable("SCENEVIBE_CLOUD_ORIGIN").orElse("").get()
+def publicAcquisition003 = providers.gradleProperty("scenevibePublicAcquisition003").orElse("false").get() == "true"
 def eventDriven002Local = providers.gradleProperty("scenevibeEventDriven002Local").orElse("false").get() == "true"
 if (eventDriven002Local && cloudOrigin) {
     throw new GradleException("Event Driven 002 local fixture requires empty Cloud origins")
@@ -94,6 +95,7 @@ android {
         buildConfigField "boolean", "MEDIA_UNIVERSAL", "false"
         buildConfigField "boolean", "CLOUD_RESOURCE_001B", "${resource001b}"
         buildConfigField "boolean", "EVENT_DRIVEN_002_LOCAL", "${eventDriven002Local}"
+        buildConfigField "boolean", "PUBLIC_ACQUISITION_003", "${publicAcquisition003}"
         buildConfigField "String", "PUBLIC_VIEWER_ORIGIN", '""'
         buildConfigField "String", "STUDIO_PRIVATE_ORIGIN", '""'
         manifestPlaceholders = [scenevibeCompanionMuteEnabled: "false"]

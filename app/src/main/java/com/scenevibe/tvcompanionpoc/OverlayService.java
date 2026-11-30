@@ -268,7 +268,7 @@ public final class OverlayService extends Service {
                 mediaSessionProbe.start();
             }
 
-            if (!cloudResetPending && shouldReconstructCloudClient(cloudClient == null, BuildConfig.CLOUD_ORIGIN.isEmpty())) {
+            if (!BuildConfig.PUBLIC_ACQUISITION_003 && !cloudResetPending && shouldReconstructCloudClient(cloudClient == null, BuildConfig.CLOUD_ORIGIN.isEmpty())) {
                 // Fresh construction on first entry AND after ACTION_CLOUD_RESET nulled the
                 // field: a reset client's io executor is shut down and cannot be reused, so the
                 // only correct way to re-arm the cloud is a brand-new CloudControlClient here.

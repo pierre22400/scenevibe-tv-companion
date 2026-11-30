@@ -28,6 +28,7 @@ final class PublicMultimediaCache {
     private final StudioMultimediaPackage.Decoder decoder;
     private final MultimediaCacheDirectories directories;
     private final MultimediaCacheDomain domain;
+    private final PublicLocalAcquisition acquisition;
 
     private final MultimediaCacheDirectories.Writer writer;
 
@@ -36,7 +37,7 @@ final class PublicMultimediaCache {
         final PublicCatalogueCandidate.Binding binding;
         final StudioMultimediaPackage track;
         final MultimediaDeliveryProfile profile;
-        private final File directory;
+        final File directory;
         private final Runnable collect;
         /** Conserve séparément les coordonnées publiques et l'adaptation interne vérifiée. */
         Prepared(PublicCatalogueCandidate.Binding binding,StudioMultimediaPackage track,MultimediaDeliveryProfile profile,File directory,Runnable collect){
@@ -58,8 +59,13 @@ final class PublicMultimediaCache {
 
     /** Compose un namespace Android public par génération sans lire ni modifier le cache privé. */
     PublicMultimediaCache(Context context,String generation) throws Exception {
+        this(context, generation, null);
+    }
+
+    /** Réutilise exactement les fichiers v43 et protège le dernier reçu local si le mode est activé. */
+    PublicMultimediaCache(Context context, String generation, PublicLocalAcquisition acquisition) throws Exception {
         this(new File(context.getFilesDir(),"public001b/"+TvFirst008Wire.uuid(generation)),
-                new InstallationStore(new AndroidInstallationBackend(context,"public001b_cache_"+generation.replace("-",""))),new AndroidStudioAudioInspector(context),PublicMultimediaCache::write,new MultimediaCacheDomain(context,true));
+                new InstallationStore(new AndroidInstallationBackend(context,"public001b_cache_"+generation.replace("-",""))),new AndroidStudioAudioInspector(context),PublicMultimediaCache::write,new MultimediaCacheDomain(context,true,acquisition),acquisition);
     }
     /** Port de stockage partagé avec les bancs JVM ; les règles et parseurs restent identiques. */
     PublicMultimediaCache(File root,InstallationStore store,StudioMultimediaPackage.Decoder decoder) throws Exception {
@@ -69,12 +75,13 @@ final class PublicMultimediaCache {
     /** Utilise le même parcours atomique avec une frontière d’écriture instrumentable. */
     PublicMultimediaCache(File root,InstallationStore store,StudioMultimediaPackage.Decoder decoder,
             MultimediaCacheDirectories.Writer writer) throws Exception {
-        this(root,store,decoder,writer,null);
+        this(root,store,decoder,writer,null,null);
     }
 
     /** Associe le namespace Android à son pointeur global public. */
-    private PublicMultimediaCache(File root,InstallationStore store,StudioMultimediaPackage.Decoder decoder,
-            MultimediaCacheDirectories.Writer writer,MultimediaCacheDomain domain) throws Exception {
+    PublicMultimediaCache(File root,InstallationStore store,StudioMultimediaPackage.Decoder decoder,
+            MultimediaCacheDirectories.Writer writer, MultimediaCacheDomain domain, PublicLocalAcquisition acquisition) throws Exception {
+        this.acquisition=acquisition;
         this.domain=domain;
         this.writer=writer;
         if(!root.isDirectory() && !root.mkdirs())throw new IllegalArgumentException("PUBLIC_CACHE_UNAVAILABLE");
@@ -82,16 +89,41 @@ final class PublicMultimediaCache {
         this.root=root.getCanonicalFile();this.store=store;this.decoder=decoder;
         directories=MultimediaCacheDirectories.at(this.root);
         InstallationStore.ReadResult current=store.read();
-        MultimediaDeliveryProfile.require(current.state()!=InstallationStore.ReadState.CORRUPT && current.acknowledgedRevision()==0
-                && (current.snapshot()==null || CODEC.equals(current.snapshot().codecId())),"PUBLIC_CACHE_NAMESPACE");
+        MultimediaDeliveryProfile.require(acquisition!=null || (current.state()!=InstallationStore.ReadState.CORRUPT
+                && current.acknowledgedRevision()==0 && (current.snapshot()==null || CODEC.equals(current.snapshot().codecId()))),
+                "PUBLIC_CACHE_NAMESPACE");
     }
 
     /** Exécute le candidat porté avec transport réel, validation native et commit Android atomique. */
     Prepared download(PublicCloudClient client,PublicCatalogueCandidate.Binding binding,java.util.function.BooleanSupplier active) throws Exception {
+        return download(client, binding, active, false);
+    }
+
+    /** Une nouvelle commande garde ses validations même lorsqu'elle réutilise des octets locaux. */
+    Prepared download(PublicCloudClient client, PublicCatalogueCandidate.Binding binding,
+            java.util.function.BooleanSupplier active, boolean historical) throws Exception {
         synchronized(domain==null?directories.writer:domain.writer) {
             synchronized(directories.writer){
                 if(directories.recoveryUncertain)throw new IllegalStateException("PUBLIC_CACHE_ROLLBACK_FAILED");
                 collect();
+                if (acquisition != null) {
+                    PublicLocalAcquisition.Receipt receipt=acquisition.read();
+                    Prepared candidate=readReusablePointer();
+                    if (candidate==null || !sameRelease(candidate.binding,binding)) {
+                        candidate=receipt!=null && sameRelease(receipt.binding,binding)
+                                ? readReusableAcquisition(receipt) : null;
+                    }
+                    if (candidate!=null && sameRelease(candidate.binding,binding)) {
+                        client.validate(binding);
+                        MultimediaDeliveryProfile.require(!active.getAsBoolean(),"PUBLIC_ACTIVE_SESSION");
+                        if (!binding.same(candidate.binding) || !matches(binding))
+                            install(binding,read(new File(candidate.directory,"package.json"),MultimediaDeliveryProfile.MAX_PROFILE),candidate.track);
+                        client.receipt(binding,"cached");
+                        Prepared confirmed=confirmInstalled(binding,historical);
+                        collect();
+                        return confirmed;
+                    }
+                }
                 byte[][] raw={null};
                 PublicCatalogueCandidate candidate=new PublicCatalogueCandidate(new PublicCatalogueCandidate.Port(){
                     /** Recontrôle le grant et la release à chaque frontière. */
@@ -109,7 +141,10 @@ final class PublicMultimediaCache {
                     /** Publie seulement un ensemble entièrement vérifié. */
                     public void commit(PublicCatalogueCandidate.Binding b,StudioMultimediaPackage track) throws Exception {install(b,raw[0],track);}
                     /** Le reçu suit le commit et sa relecture, sans conférer MEDIA. */
-                    public void cached(PublicCatalogueCandidate.Binding b) throws Exception {client.receipt(b,"cached");}
+                    public void cached(PublicCatalogueCandidate.Binding b) throws Exception {
+                        client.receipt(b,"cached");
+                        if (acquisition!=null) confirmInstalled(b,historical);
+                    }
                     /** La comparaison porte sur le binding complet du pointeur installé. */
                     public boolean installed(PublicCatalogueCandidate.Binding b){return matches(b);}
                     /** Les préférences sont appliquées par le propriétaire de service Android. */
@@ -166,11 +201,60 @@ final class PublicMultimediaCache {
                 if(domain!=null && !domain.allows(root))return null;
                 Prepared prepared=readPointer(store.read());
                 if(prepared!=null && domain!=null && !domain.hasCurrent())domain.publish(root);
-                if(!directories.recoveryUncertain)directories.collect(prepared==null?null:prepared.directory,true);
+                if(!directories.recoveryUncertain)directories.collect(prepared==null?null:prepared.directory,true,acquiredDirectory());
                 if(prepared!=null && domain!=null)domain.collect();
                 return prepared;
             }
         }
+    }
+
+    /** Une corruption locale impose un nouveau téléchargement autorisé au lieu d'une fausse réutilisation. */
+    private Prepared readReusablePointer() {
+        try { return readPointer(store.read()); }
+        catch (Exception damaged) { return null; }
+    }
+
+    /** Un ensemble acquis endommagé ne doit jamais passer pour une réponse du serveur. */
+    private Prepared readReusableAcquisition(PublicLocalAcquisition.Receipt receipt) {
+        try { return readAcquired(receipt); }
+        catch (Exception damaged) { return null; }
+    }
+
+    /** Rend la preuve durable seulement après relecture et confirmation de la commande exacte. */
+    Prepared confirmInstalled(PublicCatalogueCandidate.Binding binding, boolean historical) throws Exception {
+        synchronized (domain==null?directories.writer:domain.writer) {
+            synchronized (directories.writer) {
+                Prepared confirmed=readPointer(store.read());
+                MultimediaDeliveryProfile.require(confirmed!=null && binding.same(confirmed.binding),"PUBLIC_ACQUISITION_BINDING");
+                acquisition.confirm(confirmed,historical,false);
+                return confirmed;
+            }
+        }
+    }
+
+    /** Relit la copie acquise, même si un autre pointeur de livraison attend un reçu. */
+    Prepared readAcquired(PublicLocalAcquisition.Receipt receipt) throws Exception {
+        if (!root.getName().equals(receipt.binding.generation)) return null;
+        synchronized (domain==null?directories.writer:domain.writer) {
+            synchronized (directories.writer) {
+                File directory=new File(root,receipt.directory);
+                MultimediaDeliveryProfile.require(Files.isDirectory(directory.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                        "PUBLIC_ACQUISITION_DIRECTORY");
+                return readSet(directory,receipt.binding);
+            }
+        }
+    }
+
+    /** Garde le dossier acquis pendant le nettoyage d'une acquisition encore en cours. */
+    private File acquiredDirectory() throws Exception {
+        if (acquisition==null) return null;
+        PublicLocalAcquisition.Receipt receipt=acquisition.read();
+        return receipt!=null && root.getName().equals(receipt.binding.generation)?new File(root,receipt.directory):null;
+    }
+
+    /** Les octets d'une même révision et empreinte sont réutilisables après réautorisation. */
+    private static boolean sameRelease(PublicCatalogueCandidate.Binding stored,PublicCatalogueCandidate.Binding incoming) {
+        return stored.track.equals(incoming.track) && stored.revision.equals(incoming.revision) && stored.digest.equals(incoming.digest);
     }
 
     /** Préserve tout sur un pointeur corrompu ou ambigu. */
@@ -179,7 +263,7 @@ final class PublicMultimediaCache {
             synchronized(directories.writer) {
                 if(directories.recoveryUncertain)return;
                 try {
-                    if(domain==null || domain.allows(root))directories.collect(pointedDirectory(store.read()),true);
+                    if(domain==null || domain.allows(root))directories.collect(pointedDirectory(store.read()),true,acquiredDirectory());
                     if(domain!=null)domain.collect();
                 } catch(Exception refused) {
                     // Conserver les dossiers tant que le pointeur ne peut être établi.
