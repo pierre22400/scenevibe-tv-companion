@@ -5,6 +5,9 @@ import java.io.InputStream;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -23,9 +26,26 @@ final class TvEventGateway004 implements AutoCloseable {
     private static final int RESPONSE_LIMIT = 1_048_576;
     private final String origin;
     private final TvCloudGate gate;
+    private final Object ticketsLock = new Object();
+    private final ScheduledExecutorService ticketBatch = Executors.newSingleThreadScheduledExecutor();
+    private final Map<TvEventChannel.Scope, Admission> pending = new EnumMap<>(TvEventChannel.Scope.class);
+    private boolean closed;
     private final OkHttpClient client = new OkHttpClient.Builder().followRedirects(false)
             .followSslRedirects(false).retryOnConnectionFailure(false)
             .callTimeout(12, TimeUnit.SECONDS).build();
+
+    /** Lie une attente au seul credential local de son autorité. */
+    private static final class Admission {
+        final TvFirst008State state;
+        final JSONObject binding;
+        final CompletableFuture<TvEventChannel.Ticket> result = new CompletableFuture<>();
+
+        /** Capture la génération nécessaire à cette ouverture. */
+        Admission(TvFirst008State state, JSONObject binding) {
+            this.state = state;
+            this.binding = binding;
+        }
+    }
 
     /** Limite les credentials persistés au seul Preview désigné. */
     TvEventGateway004(String origin, TvCloudGate gate) {
@@ -40,9 +60,47 @@ final class TvEventGateway004 implements AutoCloseable {
 
     /** Réutilise le bearer local et valide les bornes de l'ouverture sans demander d'appairage. */
     TvEventChannel.Ticket ticket(TvEventChannel.Scope scope, TvFirst008State state, JSONObject binding) throws Exception {
-        JSONObject payload = new JSONObject().put(key(scope), possession(state, binding));
-        JSONObject result = admitted(request("tickets", payload), scope);
-        if (result == null || !unchanged(state, binding)) throw new IllegalStateException("EVENT_004_UNAVAILABLE");
+        Admission admission = new Admission(state, binding);
+        synchronized (ticketsLock) {
+            if (closed || pending.containsKey(scope)) throw new IllegalStateException("EVENT_004_UNAVAILABLE");
+            if (pending.isEmpty()) ticketBatch.schedule(this::issueBatch, 150, TimeUnit.MILLISECONDS);
+            pending.put(scope, admission);
+        }
+        return admission.result.get(13, TimeUnit.SECONDS);
+    }
+
+    /** Regroupe les ouvertures simultanées et laisse chaque refus dans sa seule autorité. */
+    private void issueBatch() {
+        Map<TvEventChannel.Scope, Admission> batch = new EnumMap<>(TvEventChannel.Scope.class);
+        synchronized (ticketsLock) {
+            if (closed) return;
+            batch.putAll(pending);
+            pending.clear();
+        }
+        JSONObject payload = new JSONObject();
+        try {
+            for (Map.Entry<TvEventChannel.Scope, Admission> item : batch.entrySet()) {
+                Admission admission = item.getValue();
+                try { payload.put(key(item.getKey()), possession(admission.state, admission.binding)); }
+                catch (Exception denied) { admission.result.completeExceptionally(denied); }
+            }
+            if (payload.length() == 0) return;
+            JSONObject response = request("tickets", payload);
+            for (Map.Entry<TvEventChannel.Scope, Admission> item : batch.entrySet()) {
+                Admission admission = item.getValue();
+                if (admission.result.isDone()) continue;
+                try { admission.result.complete(verifiedTicket(admitted(response, item.getKey()), admission)); }
+                catch (Exception denied) { admission.result.completeExceptionally(denied); }
+            }
+        } catch (Exception unavailable) {
+            for (Admission admission : batch.values()) admission.result.completeExceptionally(unavailable);
+        }
+    }
+
+    /** Vérifie le seul ticket promis à cette génération et à l'origine propriétaire. */
+    private TvEventChannel.Ticket verifiedTicket(JSONObject result, Admission admission) throws Exception {
+        JSONObject binding = admission.binding;
+        if (result == null || !unchanged(admission.state, binding)) throw new IllegalStateException("EVENT_004_UNAVAILABLE");
         MultimediaDeliveryProfile.closed(result, "endpoint", "ticket", "connectUntil", "sessionUntil");
         String token = result.getString("ticket");
         long connect = result.getLong("connectUntil");
@@ -123,6 +181,12 @@ final class TvEventGateway004 implements AutoCloseable {
 
     /** Annule les seules opérations réseau du canal, sans effacer la possession. */
     @Override public void close() {
+        synchronized (ticketsLock) {
+            closed = true;
+            for (Admission admission : pending.values()) admission.result.cancel(false);
+            pending.clear();
+        }
+        ticketBatch.shutdownNow();
         client.dispatcher().cancelAll();
         client.connectionPool().evictAll();
         client.dispatcher().executorService().shutdown();

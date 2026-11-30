@@ -121,10 +121,15 @@ final class TvEventChannel implements AutoCloseable {
 
     /** Nettoie les tentatives en veille et répartit le premier essai après réveil. */
     void powerChanged(boolean standby) {
+        powerChanged(standby, standby ? 0 : ThreadLocalRandom.current().nextLong(1_500L));
+    }
+
+    /** Réutilise la même gigue pour les autorités réveillées sur une seule TV. */
+    void powerChanged(boolean standby, long openingDelay) {
         disconnect();
         if (!standby && !closed) {
             attempts = 0;
-            main.postDelayed(retry, ThreadLocalRandom.current().nextLong(1_500L));
+            main.postDelayed(retry, openingDelay);
         }
     }
 
@@ -154,7 +159,10 @@ final class TvEventChannel implements AutoCloseable {
 
     /** Ouvre uniquement une socket fraîche avec la capacité lue sur le worker. */
     private void startSocket() {
-        if (!admitted() || System.currentTimeMillis() >= ticket.connectUntil) return;
+        if (!admitted() || System.currentTimeMillis() >= ticket.connectUntil) {
+            if (issuer != null) scheduleRetry();
+            return;
+        }
         Request request = new Request.Builder().url(endpoint).header("Authorization", ticket.authorization).build();
         socket = client.newWebSocket(request, new WebSocketListener() {
             /** Rattrape un signal perdu après reconnexion. */
