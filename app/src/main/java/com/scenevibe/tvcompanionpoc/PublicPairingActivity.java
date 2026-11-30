@@ -50,7 +50,8 @@ public final class PublicPairingActivity extends Activity {
             text.setEnabled(false);audio.setEnabled(false);
         }
         button(root,"Retour au Companion",this::finish);setContentView(root);
-        startForegroundService(new Intent(this,PublicCompanionService.class).setAction(PublicCompanionService.SHOW_PUBLIC_PAIRING));
+        if (BuildConfig.MANUAL_INBOX_004C && saved != null) PublicCompanionService.openManualLibrary(this, false);
+        else startForegroundService(new Intent(this,PublicCompanionService.class).setAction(PublicCompanionService.SHOW_PUBLIC_PAIRING));
     }
     /** Un contrôle D-pad ordinaire, sans dialogue d'autorisation applicative. */
     private Button button(LinearLayout root,String label,Runnable action){Button button=new Button(this);button.setText(label);button.setOnClickListener(v->action.run());root.addView(button);return button;}

@@ -75,6 +75,10 @@ final class StudioPrivateReceiver {
         try {
             StudioPrivateCommand command = new StudioPrivateCommand(payload);
             if (command.id == null || command.cacheConfirmed) return;
+            if (prepared() != null && command.id.equals(prepared.binding.intention) && source.studioReceiptMatches(prepared.binding)) {
+                message = "Track Q2 déjà préparée · sélectionne-la dans Studio privé.";
+                return;
+            }
             message = "Vérification de la Track privée Studio Q2…";
             source.refreshScheduled(ok -> {
                 if (ok && source.accountStage() == TvAccountSource.AccountStage.ASSOCIATED) received(command);

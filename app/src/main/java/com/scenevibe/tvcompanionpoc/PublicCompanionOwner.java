@@ -150,18 +150,17 @@ final class PublicCompanionOwner implements AutoCloseable {
         playAcquired(ready,explicit);
     }
 
-    /** Arme seulement le cache choisi, en conservant la protection de la session native en cours. */
-    private void playAcquired(PublicMultimediaCache.Prepared ready, boolean explicit) throws Exception {
-        onMain(()->{
+    /** Arme seulement le cache choisi et retourne l'admission effective du service local. */
+    private boolean playAcquired(PublicMultimediaCache.Prepared ready, boolean explicit) throws Exception {
+        return onMain(()->{
             android.content.SharedPreferences playback=context.getSharedPreferences("public001d_playback",0);
             if (explicit && ready.binding.command.equals(playback.getString("stoppedCommand",""))
                     && !playback.edit().remove("stoppedCommand").remove("stoppedVersion").commit()) return false;
-            if (!ready.binding.command.equals(playback.getString("stoppedCommand",""))
-                    && (viewerPreferences.text() || viewerPreferences.audio())
-                    && TvFirst009TextServiceOwner.publicCommand()==null && hasEffectPermissions()
-                    && (!BuildConfig.MANUAL_INBOX_004C || !TvFirst009TextServiceOwner.controlBusy()))
-                TvFirst009TextServiceOwner.requestPublicStart(context,new PublicRuntimeReference(ready,viewerPreferences,acquisition));
-            return true;
+            if (ready.binding.command.equals(playback.getString("stoppedCommand",""))
+                    || !(viewerPreferences.text() || viewerPreferences.audio())
+                    || TvFirst009TextServiceOwner.publicCommand()!=null || !hasEffectPermissions()
+                    || BuildConfig.MANUAL_INBOX_004C && TvFirst009TextServiceOwner.controlBusy()) return false;
+            return TvFirst009TextServiceOwner.requestPublicStart(context,new PublicRuntimeReference(ready,viewerPreferences,acquisition));
         });
     }
 
@@ -189,8 +188,9 @@ final class PublicCompanionOwner implements AutoCloseable {
                 if(ready == null) throw new IllegalStateException("PUBLIC_SELECTION_UNAVAILABLE");
                 observeAcquired(ready);
                 viewerPreferences.initialize(null);
-                playAcquired(ready,true);
-                status="Track sélectionnée · attente du média compatible.";
+                status = playAcquired(ready,true)
+                        ? "Track sélectionnée · attente du média compatible."
+                        : "Track vérifiée et disponible dans les Tracks locales.";
             } catch (Exception unavailable) { status="Envoi indisponible · actualise la boîte et réessaie."; }
             finally { main.post(completed); }
         });
