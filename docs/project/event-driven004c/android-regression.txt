@@ -1,0 +1,11 @@
+SceneVibe 004-C · suite Android tvux002
+Profil v43, acquisition publique 003 et passerelle HTTPS de fixture, sans APK M5.
+1492 réussis, 1 ignoré, 0 échec, 0 erreur.
+
+Vérifications ciblées
+- systemBroadcastsStartNoDiscoveryService: PASS
+- resumeDoesNotOpenTheInboxAgain: PASS
+- restoredActivityOpensLocalLibraryOnly: PASS
+
+Le test de focus utilise Actualiser au D-pad et vérifie le maintien du focus.
+Ce banc émule le cycle Android et vérifie les Intents. Le réseau de la Sony reste à mesurer.

@@ -66,7 +66,7 @@ public final class TvShellController {
     private Button tracksAccount;
     private boolean restoring;
     private String defaultFocus;
-    private View developerPage, studioPrivatePage;
+    private View developerPage, studioPrivatePage, manualInboxPage;
 
     /** Builds one shell and reuses the real control View tree instead of static placeholders. */
     public TvShellController(Activity activity, LinearLayout runtimeControls, RuntimeReader runtime,
@@ -396,7 +396,9 @@ public final class TvShellController {
 
     /** Restores focus after permission settings or the existing DiagnosticsActivity returns. */
     public void resume() {
-        if (source instanceof TvAccountSource) ((TvAccountSource) source).resume();
+        if (BuildConfig.MANUAL_INBOX_004C && source instanceof com.scenevibe.tvcompanionpoc.TvFirst008Source)
+            ((com.scenevibe.tvcompanionpoc.TvFirst008Source) source).resumeLocally();
+        else if (source instanceof TvAccountSource) ((TvAccountSource) source).resume();
         refreshRuntime();
         root.post(() -> restoreFocus(true));
     }
@@ -445,6 +447,8 @@ public final class TvShellController {
     /** Rebuilds only presentation Views; no service or durable store is owned or cleared here. */
     private void render() {
         restoring = true;
+        if (manualInboxPage != null && manualInboxPage.getParent() instanceof ViewGroup)
+            ((ViewGroup) manualInboxPage.getParent()).removeView(manualInboxPage);
         if(studioPrivatePage!=null && studioPrivatePage.getParent() instanceof ViewGroup)((ViewGroup)studioPrivatePage.getParent()).removeView(studioPrivatePage);
         if(developerPage!=null && developerPage.getParent() instanceof ViewGroup)((ViewGroup)developerPage.getParent()).removeView(developerPage);
         if (runtimeControls.getParent() instanceof ViewGroup) ((ViewGroup) runtimeControls.getParent()).removeView(runtimeControls);
@@ -668,6 +672,27 @@ public final class TvShellController {
 
     /** Shows real absence explicitly and retains withdrawn cards as consultable but not preparable. */
     private void tracks() {
+        if (manualInboxPage != null) {
+            introduction("Mes Tracks", "Bibliothèque SceneVibe", "Choisis une Track pour lancer sa restitution.");
+            styleRuntimeControls(manualInboxPage, new int[]{0}, "manual-inbox-");
+            block(page, manualInboxPage, 14);
+            defaultFocus = "manual-inbox-0";
+            if (studioPrivatePage != null) {
+                block(page, text("Studio privé", 18, true, 650, R.color.scenevibe_foreground), 10);
+                styleRuntimeControls(studioPrivatePage, new int[]{0}, "studio-q2-");
+                block(page, studioPrivatePage, 12);
+            }
+            if (multimediaControls != null && source instanceof TvAccountSource) {
+                TvAccountSource account = (TvAccountSource) source;
+                block(page, text("Bibliothèque privée historique", 18, true, 650, R.color.scenevibe_foreground), 10);
+                Button verify = ui.button("Vérifier mon compte privé", false, account::refresh);
+                target(verify, "manual-private-account");
+                block(page, verify, 8);
+                styleRuntimeControls(multimediaControls, new int[]{0});
+                block(page, multimediaControls, 14);
+            }
+            return;
+        }
         if (BuildConfig.REAL_TRACK_E2E_001 && multimediaControls != null) {
             // The private cache remains locally readable even without an active Cloud consent.
             // Only network catalogue/download controls require ASSOCIATED; see CloudMultimediaControls.refresh.
@@ -1046,6 +1071,25 @@ public final class TvShellController {
             ViewGroup group = (ViewGroup) view; group.setClipChildren(false); group.setClipToPadding(false);
             for (int i = 0; i < group.getChildCount(); i++) styleRuntimeControls(group.getChildAt(i),buttonIndex,prefix);
         }
+    }
+
+    /** Monte le panneau 004-C dans la navigation TV existante. */
+    public void setManualInboxPage(View view) {
+        manualInboxPage = view;
+        if (navigation.current().screen == TvNavigation.Screen.TRACKS) render();
+    }
+
+    /** Affiche directement les Tracks sur ouverture volontaire. */
+    public void openManualLibrary() {
+        navigation.section(TvNavigation.Screen.TRACKS);
+        render();
+    }
+
+    /** Met les nouvelles lignes à portée du D-pad sans remplacer l'écran. */
+    public void refreshManualInboxTargets() {
+        if (manualInboxPage == null || navigation.current().screen != TvNavigation.Screen.TRACKS) return;
+        targets.keySet().removeIf(key -> key.startsWith("manual-inbox-"));
+        styleRuntimeControls(manualInboxPage, new int[]{0}, "manual-inbox-");
     }
 
     /** Ajoute la bibliothèque privée Q2 au parcours existant des Tracks. */

@@ -28,6 +28,7 @@ final class PublicCompanionOwner implements AutoCloseable {
     private final Context context;
     private final TvFirst008State state;
     private final PublicCloudClient client;
+    private final PublicCloudClient manualClient;
     private final boolean historical;
     private final TvFirst008State commandMetadata;
     private String cacheGeneration;
@@ -102,6 +103,8 @@ final class PublicCompanionOwner implements AutoCloseable {
     private PublicCompanionOwner(Context context,TvFirst008State state,PublicCloudClient.Transport transport,boolean historical){
         if(!BuildConfig.PUBLIC_AUTONOMOUS_001B)throw new IllegalStateException("PUBLIC_VARIANT_DISABLED");
         this.context=context.getApplicationContext();this.state=state;this.client=new PublicCloudClient(state,transport);
+        this.manualClient=BuildConfig.MANUAL_INBOX_004C
+                ? new PublicCloudClient(state,new PublicCloudClient.Https(BuildConfig.EVENT_004_GATEWAY,historical,true)) : client;
         this.historical=historical;
         commandMetadata=historical?new TvFirst008State(context.getSharedPreferences("public001c_commands",Context.MODE_PRIVATE),
                 new SecretStore.AndroidKeyStoreSecretStore(context)):state;
@@ -141,17 +144,55 @@ final class PublicCompanionOwner implements AutoCloseable {
         }
         if (ready==null) return;
         observeAcquired(ready);
+        if (BuildConfig.MANUAL_INBOX_004C && !explicit) return;
         if (viewerPreferences==null) return;
         viewerPreferences.initialize(legacyPreferences);
+        playAcquired(ready,explicit);
+    }
+
+    /** Arme seulement le cache choisi, en conservant la protection de la session native en cours. */
+    private void playAcquired(PublicMultimediaCache.Prepared ready, boolean explicit) throws Exception {
         onMain(()->{
             android.content.SharedPreferences playback=context.getSharedPreferences("public001d_playback",0);
             if (explicit && ready.binding.command.equals(playback.getString("stoppedCommand",""))
                     && !playback.edit().remove("stoppedCommand").remove("stoppedVersion").commit()) return false;
             if (!ready.binding.command.equals(playback.getString("stoppedCommand",""))
                     && (viewerPreferences.text() || viewerPreferences.audio())
-                    && TvFirst009TextServiceOwner.publicCommand()==null && hasEffectPermissions())
+                    && TvFirst009TextServiceOwner.publicCommand()==null && hasEffectPermissions()
+                    && (!BuildConfig.MANUAL_INBOX_004C || !TvFirst009TextServiceOwner.controlBusy()))
                 TvFirst009TextServiceOwner.requestPublicStart(context,new PublicRuntimeReference(ready,viewerPreferences,acquisition));
             return true;
+        });
+    }
+
+    /** Télécharge uniquement la commande sélectionnée au D-pad et ouvre la restitution après le vrai reçu. */
+    void chooseManual(JSONObject choice, Runnable completed) {
+        if (closed || !BuildConfig.MANUAL_INBOX_004C) return;
+        worker.execute(() -> {
+            try {
+                JSONObject identity = client.identity();
+                if (identity == null) throw new IllegalStateException("PUBLIC_PAIR_REQUIRED");
+                if (onMain(TvFirst009TextServiceOwner::controlBusy)) {
+                    status="Arrête les commentaires en cours avant de changer de Track.";
+                    return;
+                }
+                if (!hasEffectPermissions()) { status="Autorisation Android de superposition ou MEDIA indisponible."; return; }
+                var requested = new PublicCatalogueCandidate.Binding(choice,identity.getString("deviceId"),identity.getString("generation"),System.currentTimeMillis());
+                JSONObject admitted = manualClient.json("device-selection",new JSONObject().put("commandId",requested.command));
+                var binding = new PublicCatalogueCandidate.Binding(admitted,requested.device,requested.generation,System.currentTimeMillis());
+                if (!requested.same(binding)) throw new IllegalStateException("PUBLIC_SELECTION_MISMATCH");
+                status="Téléchargement et vérification TXT/AUDIO…";
+                var source = new PublicMultimediaCache(context,binding.generation,acquisition);
+                var ready = "requested".equals(admitted.getString("state"))
+                        ? source.download(manualClient,binding,this::sessionBusy,historical)
+                        : source.confirmInstalled(binding,historical);
+                if(ready == null) throw new IllegalStateException("PUBLIC_SELECTION_UNAVAILABLE");
+                observeAcquired(ready);
+                viewerPreferences.initialize(null);
+                playAcquired(ready,true);
+                status="Track sélectionnée · attente du média compatible.";
+            } catch (Exception unavailable) { status="Envoi indisponible · actualise la boîte et réessaie."; }
+            finally { main.post(completed); }
         });
     }
 
@@ -177,6 +218,14 @@ final class PublicCompanionOwner implements AutoCloseable {
         publishLibrary();
     }
 
+    /** Retire la carte de l'ancien cache quand une autre autorité a confirmé son remplacement. */
+    void dropSupersededLocalTrack() {
+        worker.execute(() -> {
+            cachedEntry = null;
+            publishLibrary();
+        });
+    }
+
     /** Démarre le suivi du grant existant ou affiche automatiquement un seul code temporaire. */
     void start(){
         qualificationTrace("worker-start");
@@ -195,6 +244,7 @@ final class PublicCompanionOwner implements AutoCloseable {
         if (scheduledPoll != null) return;
         gate = scheduler.gate();
         client.useGate(gate);
+        manualClient.useGate(gate);
         eventDiscovery = events || acquisition!=null;
         scheduledPoll = scheduler.registerRequested((requested, complete) -> {
             if (closed) { complete.accept(TvCloudPollingPolicy.IDLE_MS); return; }
@@ -387,6 +437,11 @@ final class PublicCompanionOwner implements AutoCloseable {
             if(!historical && (acquisition==null || pairingRequested))pairing();
             else if (historical) {revoked=true;status="Association historique indisponible.";}
             else status="Télévision non associée.";
+            return;
+        }
+        if (BuildConfig.MANUAL_INBOX_004C) {
+            pairingRequested=false;
+            checkBrowserPairing();
             return;
         }
         pairingRequested=false;

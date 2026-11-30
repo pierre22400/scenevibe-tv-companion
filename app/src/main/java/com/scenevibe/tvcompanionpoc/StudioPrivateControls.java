@@ -61,10 +61,11 @@ final class StudioPrivateControls {
             pairPending=false;
             if(!associated && stage!=TvAccountSource.AccountStage.CODE)source.beginPairing(false);
         }
-        pair.setEnabled(!pairPending && !busy && !associated && stage!=TvAccountSource.AccountStage.CODE);
+        boolean existing = BuildConfig.MANUAL_INBOX_004C && StudioPrivateReceiver.hasIdentity(activity);
+        pair.setEnabled(!existing && !pairPending && !busy && !associated && stage!=TvAccountSource.AccountStage.CODE);
         cancel.setEnabled(!busy && source!=null && !associated);
-        list.setEnabled(associated && !busy);
-        activate.setEnabled(associated && !busy && receiver!=null && receiver.prepared()!=null && !TvFirst009TextServiceOwner.controlBusy());
+        list.setEnabled((associated || existing && receiver != null) && !busy);
+        activate.setEnabled((associated || existing) && !busy && receiver!=null && receiver.prepared()!=null && !TvFirst009TextServiceOwner.controlBusy());
         stop.setEnabled(TvFirst009TextServiceOwner.controlBusy());
         text.setText("Commentaires écrits : "+(TvFirst009TextServiceOwner.multimediaTextEnabled()?"ON":"OFF"));
         audio.setText("Commentaires audio : "+(TvFirst009TextServiceOwner.multimediaAudioEnabled()?"ON":"OFF"));
@@ -86,6 +87,13 @@ final class StudioPrivateControls {
         StudioPrivateReceiver receiver=PublicCompanionService.studio();
         if(receiver==null)return;
         notice="Lecture du Cloud privé…";
+        if (BuildConfig.MANUAL_INBOX_004C && receiver.source.accountStage() != TvAccountSource.AccountStage.ASSOCIATED) {
+            receiver.source.refreshScheduled(ok -> {
+                if (ok && receiver.source.accountStage() == TvAccountSource.AccountStage.ASSOCIATED) list();
+                else { notice = "Association privée Q2 indisponible."; refresh(); }
+            });
+            return;
+        }
         receiver.source.listMultimedia(reply->showList(receiver,reply));
     }
 
@@ -149,6 +157,13 @@ final class StudioPrivateControls {
         StudioPrivateReceiver receiver=PublicCompanionService.studio();
         MultimediaPrivateCache.Prepared prepared=receiver==null?null:receiver.prepared();
         if(prepared==null || TvFirst009TextServiceOwner.controlBusy())return;
+        if (BuildConfig.MANUAL_INBOX_004C && receiver.source.accountStage() != TvAccountSource.AccountStage.ASSOCIATED) {
+            receiver.source.refreshScheduled(ok -> {
+                if (ok && receiver.source.accountStage() == TvAccountSource.AccountStage.ASSOCIATED) activate();
+                else { notice = "Association privée Q2 indisponible."; refresh(); }
+            });
+            return;
+        }
         TvCompanionDialogs.builder(activity).setTitle("Activer les commentaires Q2")
                 .setMessage("Confirme l’édition de « "+prepared.track.title()+" » · révision "+prepared.profile.identity.optLong("editorialRevision")
                         +(BuildConfig.MEDIA_UNIVERSAL?". La restitution attend une position valide fournie par Prime Video.":

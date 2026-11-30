@@ -157,6 +157,16 @@ final class TvEventGateway004 implements AutoCloseable {
 
     /** Lit une fois les boîtes des autorités demandées et ignore les réponses pour une ancienne identité. */
     Map<TvEventChannel.Scope, JSONObject> wake(Map<TvEventChannel.Scope, TvFirst008State> sources) throws Exception {
+        return readMailbox("wake", sources);
+    }
+
+    /** Lit une fois la boîte sur action du spectateur, sans ticket ni canal Cloudflare. */
+    Map<TvEventChannel.Scope, JSONObject> inbox(Map<TvEventChannel.Scope, TvFirst008State> sources) throws Exception {
+        return readMailbox("inbox", sources);
+    }
+
+    /** Vérifie chaque identité avant et après la lecture groupée des autorités. */
+    private Map<TvEventChannel.Scope, JSONObject> readMailbox(String phase, Map<TvEventChannel.Scope, TvFirst008State> sources) throws Exception {
         Map<TvEventChannel.Scope, JSONObject> snapshots = new EnumMap<>(TvEventChannel.Scope.class);
         Map<TvEventChannel.Scope, JSONObject> delivered = new EnumMap<>(TvEventChannel.Scope.class);
         JSONObject payload = new JSONObject();
@@ -172,7 +182,7 @@ final class TvEventGateway004 implements AutoCloseable {
             }
         }
         if (snapshots.isEmpty()) return delivered;
-        JSONObject response = request("wake", payload);
+        JSONObject response = request(phase, payload);
         for (Map.Entry<TvEventChannel.Scope, JSONObject> item : snapshots.entrySet()) {
             JSONObject value = admitted(response, item.getKey());
             if (value != null && unchanged(sources.get(item.getKey()), item.getValue())) delivered.put(item.getKey(), value);

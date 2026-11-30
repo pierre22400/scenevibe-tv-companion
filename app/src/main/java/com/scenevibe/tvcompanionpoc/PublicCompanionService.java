@@ -4,6 +4,7 @@ import android.app.Service;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -30,7 +32,66 @@ import org.json.JSONObject;
  * tiers n'est lancé, pausé ou contrôlé. Le renderer reste OverlayService v31.
  */
 public final class PublicCompanionService extends Service {
+    private static final String MANUAL_LIBRARY = "com.scenevibe.tvcompanionpoc.MANUAL_LIBRARY";
+    private static final String MANUAL_INBOX = "com.scenevibe.tvcompanionpoc.MANUAL_INBOX";
+    private static PublicCompanionService manualService;
+    private static List<ManualOffer> manualOffers = Collections.emptyList();
+    private static String inboxStatus = "";
+    private PublicCompanionOwner selecting;
     private static volatile PublicCompanionOwner current;
+
+    /** Offre vérifiée de la boîte pour une seule autorité, sans URL de contenu ni credential. */
+    record ManualOffer(TvEventChannel.Scope scope, String id, String title, JSONObject payload) {}
+
+    /** Initialise le cache seul ou lit la boîte sur une demande explicite de l'interface. */
+    static void openManualLibrary(Context context, boolean readInbox) {
+        if (!BuildConfig.MANUAL_INBOX_004C) return;
+        try {
+            context.startForegroundService(new Intent(context, PublicCompanionService.class)
+                    .setAction(readInbox ? MANUAL_INBOX : MANUAL_LIBRARY));
+        } catch (RuntimeException unavailable) { inboxStatus = "SceneVibe indisponible."; }
+    }
+
+    /** Rend la boîte actuelle sans lire le réseau. */
+    static List<ManualOffer> manualOffers() { return manualOffers; }
+
+    /** Résume la dernière action explicite sans relancer de requête. */
+    static String manualStatus() { return inboxStatus; }
+
+    /** Sélectionne une offre affichée et attend son traitement par l'autorité d'origine. */
+    static void chooseManual(ManualOffer offer) {
+        if (manualService != null && manualService.selecting == null && manualOffers.contains(offer))
+            manualService.selectOffer(offer);
+    }
+
+    /** Préserve la sélection active jusqu'à son arrêt demandé par le spectateur. */
+    private void selectOffer(ManualOffer offer) {
+        if (TvFirst009TextServiceOwner.controlBusy()) {
+            inboxStatus = "Arrête les commentaires en cours avant de changer de Track.";
+            return;
+        }
+        if (offer.scope() == TvEventChannel.Scope.STUDIO) {
+            if (studio != null) studio.chooseManual(offer.payload());
+            return;
+        }
+        PublicCompanionOwner receiver = offer.scope() == TvEventChannel.Scope.HISTORICAL ? historical : owner;
+        if (receiver == null) return;
+        selecting = receiver;
+        inboxStatus = "Préparation de la Track…";
+        receiver.chooseManual(offer.payload(), () -> {
+            if (serviceDestroyed) return;
+            selecting = null;
+            inboxStatus = receiver.status();
+            if (receiver.library().stream().anyMatch(entry -> entry.command.equals(offer.id())
+                    && entry.state == PublicLibraryEntry.State.VERIFIED)) {
+                PublicCompanionOwner previous = receiver == owner ? historical : owner;
+                if (previous != null) previous.dropSupersededLocalTrack();
+                List<ManualOffer> remaining = new ArrayList<>(manualOffers);
+                remaining.remove(offer);
+                manualOffers = Collections.unmodifiableList(remaining);
+            }
+        });
+    }
     private static volatile List<PublicCompanionOwner> libraryOwners=Collections.emptyList();
     private static volatile String failure="";
     private PublicCompanionOwner owner;
@@ -96,7 +157,7 @@ public final class PublicCompanionService extends Service {
     }
     /** Reprend uniquement le service depuis le parcours historique déjà associé. */
     static void resumeHistorical(android.content.Context context){
-        if(!BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C)return;
+        if(BuildConfig.MANUAL_INBOX_004C || !BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C)return;
         try{
             if((hasHistoricalIdentity(context) || BuildConfig.PUBLIC_ACQUISITION_003 && PublicLocalAcquisition.canRestore(context))
                     && android.provider.Settings.canDrawOverlays(context)
@@ -163,6 +224,7 @@ public final class PublicCompanionService extends Service {
         });
         power = new TvCloudPowerMonitor(this, main, standby -> {
             polling.setStandby(standby, BuildConfig.EVENT_004_GATEWAY.isEmpty());
+            if (BuildConfig.MANUAL_INBOX_004C) return;
             if (standby) {
                 eventMain.removeCallbacks(groupedWake);
                 wakeScopes.clear();
@@ -182,6 +244,7 @@ public final class PublicCompanionService extends Service {
 
     /** Crée une connexion seulement pour une identité synthétique inscrite au banc. */
     private boolean attachEventChannel(TvEventChannel.Scope scope, TvFirst008State identity, Runnable discover) {
+        if (BuildConfig.MANUAL_INBOX_004C) return true;
         if (!BuildConfig.EVENT_004_GATEWAY.isEmpty()) {
             if (eventChannelEnabled(this)) attachGatewayChannel(scope, identity);
             return true;
@@ -296,6 +359,75 @@ public final class PublicCompanionService extends Service {
         });
     }
 
+    /** Réunit une seule fois les identités locales, uniquement à l'ouverture ou à l'actualisation. */
+    private void readManualInbox() {
+        if (eventBusy || selecting != null) return;
+        if (!polling.gate().permitsNetwork()) {
+            inboxStatus = "Connexion indisponible · tu peux jouer une Track locale.";
+            return;
+        }
+        Map<TvEventChannel.Scope, TvFirst008State> sources = new EnumMap<>(TvEventChannel.Scope.class);
+        if (owner != null) sources.put(TvEventChannel.Scope.VIEWER, PublicCompanionOwner.identityState(this));
+        if (historical != null) sources.put(TvEventChannel.Scope.HISTORICAL, new TvFirst008State(this));
+        if (studio != null) sources.put(TvEventChannel.Scope.STUDIO, TvFirst008State.studioQ2(this));
+        sources.values().removeIf(state -> state.read("identity") == null);
+        if (sources.isEmpty()) {
+            manualOffers = Collections.emptyList();
+            inboxStatus = "Aucun envoi pour cette TV.";
+            return;
+        }
+        if (gateway == null) {
+            gateway = new TvEventGateway004(BuildConfig.EVENT_004_GATEWAY, polling.gate(),
+                    new SecretStore.AndroidKeyStoreSecretStore(this));
+            eventWorker = Executors.newSingleThreadExecutor();
+        }
+        TvEventGateway004 transport = gateway;
+        eventBusy = true;
+        inboxStatus = "Lecture des envois…";
+        eventWorker.execute(() -> {
+            Map<TvEventChannel.Scope, JSONObject> replies;
+            try { replies = transport.inbox(sources); }
+            catch (Exception unavailable) { replies = Collections.emptyMap(); }
+            List<ManualOffer> result = collectOffers(replies);
+            boolean complete = replies.size() == sources.size();
+            eventMain.post(() -> {
+                if (serviceDestroyed) return;
+                eventBusy = false;
+                manualOffers = Collections.unmodifiableList(result);
+                inboxStatus = complete ? (result.isEmpty() ? "Aucun envoi en attente." : "")
+                        : "Boîte partiellement indisponible · utilise Actualiser pour réessayer.";
+            });
+        });
+    }
+
+    /** Retient uniquement les cartes que leur autorité a authentifiées, avec leur commande exacte. */
+    private List<ManualOffer> collectOffers(Map<TvEventChannel.Scope, JSONObject> replies) {
+        List<ManualOffer> result = new ArrayList<>();
+        replies.forEach((scope, body) -> {
+            if (scope == TvEventChannel.Scope.STUDIO) {
+                try {
+                    StudioPrivateCommand command = new StudioPrivateCommand(body);
+                    if (command.id != null && !command.cacheConfirmed)
+                        result.add(new ManualOffer(scope, command.id, command.title, body));
+                } catch (Exception invalid) { /* Refus de la carte. */ }
+                return;
+            }
+            JSONArray items = body.optJSONArray("items");
+            if (items == null) return;
+            for (int index = 0; index < Math.min(items.length(), 25); index++) {
+                JSONObject item = items.optJSONObject(index);
+                JSONObject command = item == null ? null : item.optJSONObject("command");
+                if (command == null || !"requested".equals(command.optString("state"))) continue;
+                try {
+                    String id = MultimediaDeliveryProfile.identifier(command.get("commandId"));
+                    String title = item.optString("title").trim();
+                    if (!title.isEmpty() && title.length() <= 500) result.add(new ManualOffer(scope, id, title, command));
+                } catch (Exception invalid) { /* Refus de la carte. */ }
+            }
+        });
+        return result;
+    }
+
     /** Annule les canaux et lectures en cours sans toucher à la lecture locale. */
     private void closeEventTransports() {
         for (TvEventChannel channel : eventChannels.values()) channel.close();
@@ -315,7 +447,7 @@ public final class PublicCompanionService extends Service {
 
     /** Démarre les transports présents et n'ouvre un code public que sur demande explicite. */
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        if(!BuildConfig.PUBLIC_AUTONOMOUS_001B){stopSelf();return START_NOT_STICKY;}
+        if(!BuildConfig.PUBLIC_AUTONOMOUS_001B || BuildConfig.MANUAL_INBOX_004C && intent==null){stopSelf();return START_NOT_STICKY;}
         NotificationManager manager=getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel("public001b","SceneVibe · catalogue public",NotificationManager.IMPORTANCE_LOW));
         startForeground(1032,new Notification.Builder(this,"public001b").setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -325,7 +457,7 @@ public final class PublicCompanionService extends Service {
         boolean pair=intent!=null && SHOW_PUBLIC_PAIRING.equals(intent.getAction());
         boolean localOnly=acquisition!=null && intent!=null && RESUME_ACQUIRED.equals(intent.getAction());
         boolean grouped=!BuildConfig.EVENT_004_GATEWAY.isEmpty();
-        if (grouped && !eventChannelEnabled(this)) closeEventTransports();
+        if (grouped && !BuildConfig.MANUAL_INBOX_004C && !eventChannelEnabled(this)) closeEventTransports();
         try{
             if(historical==null && (hasHistoricalIdentity(this) || acquisition!=null && BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C)){
                 historical=PublicCompanionOwner.historical(this);
@@ -372,10 +504,17 @@ public final class PublicCompanionService extends Service {
         if(current==null && studio==null){stopSelf();return START_NOT_STICKY;}
         libraryOwners=current==null?Collections.emptyList():owner!=null && historical!=null?Arrays.asList(owner,historical):Collections.singletonList(current);
         failure="";
+        if (BuildConfig.MANUAL_INBOX_004C) {
+            manualService = this;
+            if (MANUAL_INBOX.equals(intent.getAction())) readManualInbox();
+            return START_NOT_STICKY;
+        }
         return START_STICKY;
     }
     /** Aucun client externe ne peut se lier au service ou récupérer son credential. */
     @Override public IBinder onBind(Intent intent){return null;}
     /** Ferme le worker avant de retirer le propriétaire observable. */
-    @Override public void onDestroy(){serviceDestroyed=true;closeEventTransports();if(polling!=null)polling.close();if(power!=null)power.close();if(owner!=null)owner.close();if(historical!=null)historical.close();if(studio!=null){studio.close();studio=null;}if(current==owner || current==historical){current=null;libraryOwners=Collections.emptyList();}super.onDestroy();}
+    @Override public void onDestroy(){serviceDestroyed=true;
+        if (manualService == this) { manualService = null; manualOffers = Collections.emptyList(); inboxStatus = ""; }
+        closeEventTransports();if(polling!=null)polling.close();if(power!=null)power.close();if(owner!=null)owner.close();if(historical!=null)historical.close();if(studio!=null){studio.close();studio=null;}if(current==owner || current==historical){current=null;libraryOwners=Collections.emptyList();}super.onDestroy();}
 }

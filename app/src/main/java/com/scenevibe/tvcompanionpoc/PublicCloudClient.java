@@ -51,23 +51,35 @@ final class PublicCloudClient {
     static final class Https implements Transport {
         private final String origin;
         private final boolean historical;
+        private final boolean manual;
         /** Refuse une origine manquante, un chemin ou un port non qualifié avant tout socket. */
         Https(String origin){this(origin,false);}
 
         /** Choisit une famille de routes fixe sur l'origine historique compilée. */
         Https(String origin,boolean historical){
+            this(origin,historical,false);
+        }
+
+        /** N'admet la sélection et les transferts 004-C que sur sa Preview exacte. */
+        Https(String origin, boolean historical, boolean manual) {
             if(origin==null || !origin.matches("https://[A-Za-z0-9.-]+") || URI.create(origin).getHost()==null)
                 throw new IllegalArgumentException("PUBLIC_CLOUD_UNCONFIGURED");
+            if (manual && !origin.equals(BuildConfig.EVENT_004_GATEWAY)) throw new IllegalArgumentException("PUBLIC_CLOUD_UNCONFIGURED");
             this.origin=origin;this.historical=historical;
+            this.manual=manual;
         }
         /** Envoie une action fermée et vérifie MIME, taille, longueur et octets chunked. */
         @Override public byte[] request(String action,JSONObject body,String token) throws Exception {
-            if(!action.matches("challenge|challenge-status|association|poll|package|resource|receipt|validate-cache|device-preferences|media-wait"))throw new IllegalArgumentException("PUBLIC_ROUTE_REFUSED");
+            if(!(manual ? action.matches("device-selection|package|resource|receipt|validate-cache")
+                    : action.matches("challenge|challenge-status|association|poll|package|resource|receipt|validate-cache|device-preferences|media-wait")))throw new IllegalArgumentException("PUBLIC_ROUTE_REFUSED");
+            if (manual && token == null) throw new IllegalArgumentException("PUBLIC_PAIR_REQUIRED");
             if(historical && (action.startsWith("challenge") || token==null))
                 throw new IllegalArgumentException("HISTORICAL_POSSESSION_REQUIRED");
             byte[] request=body.toString().getBytes(StandardCharsets.UTF_8);
             if(request.length>16_384)throw new IllegalArgumentException("PUBLIC_REQUEST_BUDGET");
-            HttpsURLConnection connection=(HttpsURLConnection)URI.create(origin+"/api/autonomous/"+(historical?"historical-":"")+action).toURL().openConnection();
+            String route = manual ? "/api/event-driven004/" + (historical ? "historical-" : "viewer-")
+                    : "/api/autonomous/" + (historical ? "historical-" : "");
+            HttpsURLConnection connection=(HttpsURLConnection)URI.create(origin+route+action).toURL().openConnection();
             try{
                 connection.setInstanceFollowRedirects(false);connection.setRequestMethod("POST");connection.setConnectTimeout(15_000);connection.setReadTimeout(60_000);
                 connection.setRequestProperty("Origin",origin);connection.setRequestProperty("Content-Type","application/json");connection.setRequestProperty("Accept-Encoding","identity");
@@ -143,7 +155,9 @@ final class PublicCloudClient {
     }
     /** Valide toute la liaison après redémarrage, sans redemander un code ni consentement utilisateur. */
     void validate(PublicCatalogueCandidate.Binding binding) throws Exception {
-        JSONObject result=json("validate-cache",new JSONObject().put("trackId",binding.track).put("revisionId",binding.revision).put("packageSha256",binding.digest));
+        JSONObject input = new JSONObject().put("trackId",binding.track).put("revisionId",binding.revision).put("packageSha256",binding.digest);
+        if (transport instanceof Https && ((Https)transport).manual) input.put("commandId", binding.command);
+        JSONObject result=json("validate-cache",input);
         if(!"VALIDATED".equals(result.optString("status")) || !binding.device.equals(result.optString("deviceId"))
                 || !binding.generation.equals(result.optString("generation")) || !binding.track.equals(result.optString("trackId"))
                 || !binding.revision.equals(result.optString("revisionId")) || !binding.digest.equals(result.optString("packageSha256")))throw new IllegalArgumentException("PUBLIC_CACHE_AUTHORITY_REFUSED");

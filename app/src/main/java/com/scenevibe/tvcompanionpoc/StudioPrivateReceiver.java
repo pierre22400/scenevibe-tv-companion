@@ -55,12 +55,33 @@ final class StudioPrivateReceiver {
             gate = scheduler.gate();
             refreshAtStart = true;
             source.resumeScheduled(gate, () -> scheduledPoll.requestNow());
-            scheduledPoll = scheduler.registerRequested(this::pollScheduled);
+            scheduledPoll = scheduler.registerRequested(this::pollScheduled, !BuildConfig.MANUAL_INBOX_004C);
+            if (BuildConfig.MANUAL_INBOX_004C) {
+                source.restoreMultimedia(value -> {
+                    prepared = value;
+                    message = value == null ? "Aucune Track Q2 dans le cache courant."
+                            : "Cache privé Q2 vérifié · " + value.track.title();
+                });
+            }
         }
     }
 
     /** Demande une lecture authentifiée de la boîte privée. */
     void requestDiscovery() { if (scheduledPoll != null) scheduledPoll.requestNow(); }
+
+    /** Prépare la demande Q2 choisie avec la validation de compte et de cache existante. */
+    void chooseManual(JSONObject payload) {
+        if (closed || source.busy() || !gate.permitsNetwork()) return;
+        try {
+            StudioPrivateCommand command = new StudioPrivateCommand(payload);
+            if (command.id == null || command.cacheConfirmed) return;
+            message = "Vérification de la Track privée Studio Q2…";
+            source.refreshScheduled(ok -> {
+                if (ok && source.accountStage() == TvAccountSource.AccountStage.ASSOCIATED) received(command);
+                else message = "Association privée Q2 indisponible.";
+            });
+        } catch (Exception invalid) { message = "Envoi privé Q2 indisponible."; }
+    }
 
     /** Reprend seulement une boîte privée réellement authentifiée et décodée. */
     void offerEventInbox(JSONObject payload) {
@@ -132,7 +153,7 @@ final class StudioPrivateReceiver {
             refreshAtStart = false;
             source.refreshScheduled(ok -> finishScheduled(complete, ok,
                     source.accountStage() == TvAccountSource.AccountStage.CODE ? 2_000L : 1L));
-        } else if (stage != TvAccountSource.AccountStage.ASSOCIATED) {
+        } else if (BuildConfig.MANUAL_INBOX_004C || stage != TvAccountSource.AccountStage.ASSOCIATED) {
             complete.accept(idleDelay());
         } else if (!cacheChecked) {
             source.restoreMultimedia(value -> {

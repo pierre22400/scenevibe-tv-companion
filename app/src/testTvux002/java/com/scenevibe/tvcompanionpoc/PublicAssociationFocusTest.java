@@ -69,9 +69,10 @@ public final class PublicAssociationFocusTest {
         assertNotNull(menu);
         assertTrue(menu.requestFocus());
         key(activity, shell, KeyEvent.KEYCODE_DPAD_CENTER);
-        TextView catalogue = shell.findViewWithTag("public-library-status");
+        TextView catalogue = shell.findViewWithTag(BuildConfig.MANUAL_INBOX_004C ? "manual-inbox-0" : "public-library-status");
         assertNotNull(catalogue);
-        assertTrue(catalogue.getText().toString().contains("Tracks reçues"));
+        if (BuildConfig.MANUAL_INBOX_004C) assertEquals("Actualiser", catalogue.getText().toString());
+        else assertTrue(catalogue.getText().toString().contains("Tracks reçues"));
         assertNotNull(shell.findViewWithTag("scenevibe-private-multimedia"));
         key(activity, shell, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(catalogue, shell.findFocus());
@@ -80,7 +81,7 @@ public final class PublicAssociationFocusTest {
         assertSame(catalogue, shell.findFocus());
         activity.onBackPressed();
         layout(shell);
-        assertNull(shell.findViewWithTag("public-library-status"));
+        assertNull(shell.findViewWithTag(BuildConfig.MANUAL_INBOX_004C ? "manual-inbox-0" : "public-library-status"));
         controller.pause().stop().destroy();
     }
 

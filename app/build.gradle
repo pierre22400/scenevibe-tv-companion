@@ -11,6 +11,8 @@ plugins {
 def cloudOrigin = providers.environmentVariable("SCENEVIBE_CLOUD_ORIGIN").orElse("").get()
 def publicAcquisition003 = providers.gradleProperty("scenevibePublicAcquisition003").orElse("false").get() == "true"
 def event004Gateway = providers.environmentVariable("SCENEVIBE_EVENT_004_GATEWAY").orElse("").get()
+def manualInbox004c = providers.gradleProperty("scenevibeManualInbox004c").orElse(event004Gateway ? "true" : "false").get() == "true"
+if (manualInbox004c && !event004Gateway) throw new GradleException("SceneVibe 004-C requires the dedicated qualification gateway")
 def eventDriven002Local = providers.gradleProperty("scenevibeEventDriven002Local").orElse("false").get() == "true"
 if (eventDriven002Local && cloudOrigin) {
     throw new GradleException("Event Driven 002 local fixture requires empty Cloud origins")
@@ -102,9 +104,11 @@ android {
         buildConfigField "boolean", "EVENT_DRIVEN_002_LOCAL", "${eventDriven002Local}"
         buildConfigField "boolean", "PUBLIC_ACQUISITION_003", "${publicAcquisition003}"
         buildConfigField "String", "EVENT_004_GATEWAY", '"'+event004Gateway+'"'
+        buildConfigField "boolean", "MANUAL_INBOX_004C", "${manualInbox004c}"
         buildConfigField "String", "PUBLIC_VIEWER_ORIGIN", '""'
         buildConfigField "String", "STUDIO_PRIVATE_ORIGIN", '""'
-        manifestPlaceholders = [scenevibeCompanionMuteEnabled: "false"]
+        manifestPlaceholders = [scenevibeCompanionMuteEnabled: "false",
+                scenevibeLauncherLaunchMode: manualInbox004c ? "singleTop" : "standard"]
     }
 
     buildTypes {

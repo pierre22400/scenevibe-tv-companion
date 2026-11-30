@@ -778,7 +778,12 @@ public final class TvFirst008Source implements TvAccountSource {
     /** This variant does not save a development scenario. */
     @Override public int scenarioIndex() { return 0; }
     /** Resume current identity verification only, without creating any new association. */
-    @Override public void resume() { synchronized (lock) { active = true; ++epoch; busy = false; preparation = empty(); } refresh(); }
+    @Override public void resume() { resumeLocally(); refresh(); }
+
+    /** Rattache l'Activity et ses contrôles à l'identité persistée sans aucune découverte. */
+    public void resumeLocally() {
+        synchronized (lock) { active = true; ++epoch; busy = false; preparation = empty(); }
+    }
     /** Attaches a service-owned source without sending a request outside its scheduler. */
     void resumeScheduled(TvCloudGate gate, Runnable wakeHandshake) {
         synchronized (lock) {
