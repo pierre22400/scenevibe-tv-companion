@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import java.util.function.LongConsumer;
 import com.scenevibe.tvcompanionpoc.presentation.TvAccountSource;
+import org.json.JSONObject;
 
 /**
  * Cycle de réception Q2 hébergé par le service existant. Un redémarrage
@@ -14,6 +15,7 @@ import com.scenevibe.tvcompanionpoc.presentation.TvAccountSource;
 final class StudioPrivateReceiver {
     final TvFirst008Source source;
     private final boolean eventDiscovery;
+    private final boolean groupedDiscovery;
     private boolean catchUp;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable tick=this::poll;
@@ -23,6 +25,7 @@ final class StudioPrivateReceiver {
     private int failures;
     private MultimediaPrivateCache.Prepared prepared;
     private StudioPrivateCommand pending;
+    private StudioPrivateCommand offered;
     private String message="Vérification du cache privé Q2…";
 
     /** Construit un seul propriétaire de la réception avec sa propre identité. */
@@ -37,7 +40,13 @@ final class StudioPrivateReceiver {
 
     /** Conserve la restauration et associe la boîte privée au mode expérimental si demandé. */
     StudioPrivateReceiver(Context context, TvCloudPollScheduler scheduler, boolean events) {
+        this(context, scheduler, events, false);
+    }
+
+    /** Maintient les validations du Studio en séparant l'inbox groupée du suivi d'une livraison. */
+    StudioPrivateReceiver(Context context, TvCloudPollScheduler scheduler, boolean events, boolean grouped) {
         eventDiscovery = events && scheduler != null;
+        groupedDiscovery = grouped && eventDiscovery;
         source=TvFirst008Source.studioQ2(context);
         if (scheduler == null) {
             source.resume();
@@ -52,6 +61,17 @@ final class StudioPrivateReceiver {
 
     /** Demande une lecture authentifiée de la boîte privée. */
     void requestDiscovery() { if (scheduledPoll != null) scheduledPoll.requestNow(); }
+
+    /** Reprend seulement une boîte privée réellement authentifiée et décodée. */
+    void offerEventInbox(JSONObject payload) {
+        try {
+            StudioPrivateCommand command = new StudioPrivateCommand(payload);
+            if (command.id != null) {
+                offered = command;
+                requestDiscovery();
+            }
+        } catch (Exception invalid) { /* La réception historique n'accepte aucun paquet de substitution. */ }
+    }
 
     /** Confirme l'existence locale de l'identité, sans lire ni renouveler le credential. */
     static boolean hasIdentity(Context context) {
@@ -101,7 +121,7 @@ final class StudioPrivateReceiver {
 
     /** Performs one inbox, association or inert-cache step under the common scheduler. */
     private void pollScheduled(boolean requested, LongConsumer complete) {
-        if (eventDiscovery && requested) catchUp = true;
+        if (eventDiscovery && requested && !groupedDiscovery) catchUp = true;
         if (closed || !gate.permitsNetwork() || source.busy()) {
             complete.accept(TvCloudPollingPolicy.PROGRESS_MS);
             return;
@@ -122,6 +142,11 @@ final class StudioPrivateReceiver {
                 cacheChecked = ok;
                 finishScheduled(complete, ok, 1L);
             });
+        } else if (offered != null) {
+            StudioPrivateCommand command = offered;
+            offered = null;
+            received(command);
+            complete.accept(pending != null && !pending.cacheConfirmed ? TvCloudPollingPolicy.PROGRESS_MS : idleDelay());
         } else if (!eventDiscovery || catchUp || pending != null && !pending.cacheConfirmed) {
             source.pollStudioPrivate(this::received, ok -> {
                 if (ok) catchUp = false;

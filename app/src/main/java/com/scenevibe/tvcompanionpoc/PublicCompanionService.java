@@ -14,7 +14,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 /**
@@ -37,6 +40,14 @@ public final class PublicCompanionService extends Service {
     private static PublicCompanionOwner ownedFixture;
     private static volatile PilotFixture eventFixture;
     private final Map<TvEventChannel.Scope, TvEventChannel> eventChannels = new EnumMap<>(TvEventChannel.Scope.class);
+    private final Map<TvEventChannel.Scope, TvFirst008State> eventIdentities = new EnumMap<>(TvEventChannel.Scope.class);
+    private final EnumSet<TvEventChannel.Scope> wakeScopes = EnumSet.noneOf(TvEventChannel.Scope.class);
+    private final Handler eventMain = new Handler(Looper.getMainLooper());
+    private final Runnable groupedWake = this::readEventInbox;
+    private TvEventGateway004 gateway;
+    private ExecutorService eventWorker;
+    private boolean eventBusy;
+    private boolean serviceDestroyed;
 
     /** Composition de test en mémoire, jamais distribuée par Intent. */
     private static final class PilotFixture {
@@ -100,6 +111,19 @@ public final class PublicCompanionService extends Service {
         }
     }
 
+    /** Expose le repli local séparé des réglages d'association ou de cache. */
+    static boolean eventChannelEnabled(android.content.Context context) {
+        return !BuildConfig.EVENT_004_GATEWAY.isEmpty()
+                && context.getSharedPreferences("scenevibe_event_004", 0).getBoolean("enabled", true);
+    }
+
+    /** Coupe ou rétablit la réception, sans revenir automatiquement au polling. */
+    static void setEventChannelEnabled(android.content.Context context, boolean value) {
+        if (BuildConfig.EVENT_004_GATEWAY.isEmpty()) return;
+        if (context.getSharedPreferences("scenevibe_event_004", 0).edit().putBoolean("enabled", value).commit())
+            context.startForegroundService(new Intent(context, PublicCompanionService.class));
+    }
+
     /** Accède uniquement au récepteur Q2 de cette instance, sans lire de secret. */
     static StudioPrivateReceiver studio(){return studio;}
 
@@ -131,13 +155,21 @@ public final class PublicCompanionService extends Service {
             @Override public void remove(Runnable task) { main.removeCallbacks(task); }
         });
         power = new TvCloudPowerMonitor(this, main, standby -> {
-            polling.setStandby(standby);
+            polling.setStandby(standby, BuildConfig.EVENT_004_GATEWAY.isEmpty());
+            if (standby) {
+                eventMain.removeCallbacks(groupedWake);
+                wakeScopes.clear();
+            }
             for (TvEventChannel channel : eventChannels.values()) channel.powerChanged(standby);
         });
     }
 
     /** Crée une connexion seulement pour une identité synthétique inscrite au banc. */
     private boolean attachEventChannel(TvEventChannel.Scope scope, TvFirst008State identity, Runnable discover) {
+        if (!BuildConfig.EVENT_004_GATEWAY.isEmpty()) {
+            if (eventChannelEnabled(this)) attachGatewayChannel(scope, identity);
+            return true;
+        }
         PilotFixture fixture = eventFixture;
         if (polling == null || fixture == null || eventChannels.containsKey(scope)) return eventChannels.containsKey(scope);
         TvEventChannel.Ticket ticket = fixture.tickets.get(scope);
@@ -153,6 +185,78 @@ public final class PublicCompanionService extends Service {
         return true;
     }
 
+    /** Provisionne le canal uniquement pour une identité déjà enregistrée dans son propre namespace. */
+    private void attachGatewayChannel(TvEventChannel.Scope scope, TvFirst008State state) {
+        if (polling == null || eventChannels.containsKey(scope)) return;
+        JSONObject binding = state.read("identity");
+        if (binding == null) return;
+        if (gateway == null) {
+            gateway = new TvEventGateway004(BuildConfig.EVENT_004_GATEWAY, polling.gate());
+            eventWorker = Executors.newSingleThreadExecutor();
+        }
+        TvEventGateway004 currentGateway = gateway;
+        eventIdentities.put(scope, state);
+        TvEventChannel channel = new TvEventChannel(eventMain, polling.gate(), TvEventGateway004.BROKER,
+                () -> currentGateway.ticket(scope, state, binding),
+                () -> TvEventGateway004.unchanged(state, binding),
+                () -> queueEventWake(scope, true), () -> queueEventWake(scope, false));
+        eventChannels.put(scope, channel);
+        channel.powerChanged(!polling.gate().permitsNetwork());
+    }
+
+    /** Fusionne les notifications de réveil et limite les indices ordinaires à leur autorité. */
+    private void queueEventWake(TvEventChannel.Scope scope, boolean immediateRecovery) {
+        if (gateway == null || !polling.gate().permitsNetwork() || serviceDestroyed) return;
+        if (immediateRecovery) wakeScopes.addAll(eventIdentities.keySet());
+        else wakeScopes.add(scope);
+        if (!eventBusy) {
+            eventMain.removeCallbacks(groupedWake);
+            eventMain.postDelayed(groupedWake, immediateRecovery ? 1500L : 100L);
+        }
+    }
+
+    /** Réutilise les réponses groupées sans appeler à nouveau les routes individuelles de découverte. */
+    private void readEventInbox() {
+        if (eventBusy || gateway == null || !polling.gate().permitsNetwork() || wakeScopes.isEmpty()) return;
+        TvEventGateway004 admittedGateway = gateway;
+        Map<TvEventChannel.Scope, TvFirst008State> sources = new EnumMap<>(TvEventChannel.Scope.class);
+        for (TvEventChannel.Scope scope : wakeScopes) sources.put(scope, eventIdentities.get(scope));
+        wakeScopes.clear();
+        eventBusy = true;
+        eventWorker.execute(() -> {
+            Map<TvEventChannel.Scope, JSONObject> result;
+            try { result = admittedGateway.wake(sources); }
+            catch (Exception unavailable) { result = Collections.emptyMap(); }
+            Map<TvEventChannel.Scope, JSONObject> replies = result;
+            eventMain.post(() -> {
+                if (serviceDestroyed || gateway != admittedGateway) return;
+                eventBusy = false;
+                if (!polling.gate().permitsNetwork()) return;
+                if (owner != null && replies.containsKey(TvEventChannel.Scope.VIEWER))
+                    owner.offerEventInbox(replies.get(TvEventChannel.Scope.VIEWER));
+                if (historical != null && replies.containsKey(TvEventChannel.Scope.HISTORICAL))
+                    historical.offerEventInbox(replies.get(TvEventChannel.Scope.HISTORICAL));
+                if (studio != null && replies.containsKey(TvEventChannel.Scope.STUDIO))
+                    studio.offerEventInbox(replies.get(TvEventChannel.Scope.STUDIO));
+                if (!wakeScopes.isEmpty()) eventMain.post(groupedWake);
+            });
+        });
+    }
+
+    /** Annule les canaux et lectures en cours sans toucher à la lecture locale. */
+    private void closeEventTransports() {
+        for (TvEventChannel channel : eventChannels.values()) channel.close();
+        eventChannels.clear();
+        eventIdentities.clear();
+        eventMain.removeCallbacks(groupedWake);
+        wakeScopes.clear();
+        if (gateway != null) gateway.close();
+        if (eventWorker != null) eventWorker.shutdownNow();
+        gateway = null;
+        eventWorker = null;
+        eventBusy = false;
+    }
+
     /** Démarre les transports présents et n'ouvre un code public que sur demande explicite. */
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(!BuildConfig.PUBLIC_AUTONOMOUS_001B){stopSelf();return START_NOT_STICKY;}
@@ -164,12 +268,15 @@ public final class PublicCompanionService extends Service {
         startPowerMonitoring();
         boolean pair=intent!=null && SHOW_PUBLIC_PAIRING.equals(intent.getAction());
         boolean localOnly=acquisition!=null && intent!=null && RESUME_ACQUIRED.equals(intent.getAction());
+        boolean grouped=!BuildConfig.EVENT_004_GATEWAY.isEmpty();
+        if (grouped && !eventChannelEnabled(this)) closeEventTransports();
         try{
             if(historical==null && (hasHistoricalIdentity(this) || acquisition!=null && BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C)){
                 historical=PublicCompanionOwner.historical(this);
                 historical.useLocalAcquisition(acquisition,false);
                 historical.start(polling, !localOnly && attachEventChannel(TvEventChannel.Scope.HISTORICAL,
-                        new TvFirst008State(this), historical::requestDiscovery),!localOnly);
+                        new TvFirst008State(this), historical::requestDiscovery),!localOnly && !grouped);
+                if(grouped && !localOnly)historical.restoreOnly(false);
             }else if(historical!=null && acquisition!=null && !localOnly){
                 attachEventChannel(TvEventChannel.Scope.HISTORICAL,new TvFirst008State(this),historical::requestDiscovery);
             }
@@ -182,7 +289,8 @@ public final class PublicCompanionService extends Service {
                 owner=ownedFixture!=null?ownedFixture:new PublicCompanionOwner(this);
                 owner.useLocalAcquisition(acquisition,pair);
                 owner.start(polling, !localOnly && attachEventChannel(TvEventChannel.Scope.VIEWER,
-                        PublicCompanionOwner.identityState(this), owner::requestDiscovery),!localOnly);
+                        PublicCompanionOwner.identityState(this), owner::requestDiscovery),!localOnly && (!grouped || pair));
+                if(grouped && !localOnly)owner.restoreOnly(false);
             } else if (owner!=null && acquisition!=null && !localOnly) {
                 attachEventChannel(TvEventChannel.Scope.VIEWER,PublicCompanionOwner.identityState(this),owner::requestDiscovery);
                 if(pair)owner.requestPairing();
@@ -199,7 +307,9 @@ public final class PublicCompanionService extends Service {
                     && (intent!=null && SHOW_STUDIO_PAIRING.equals(intent.getAction()) || StudioPrivateReceiver.hasIdentity(this))) {
                 boolean eventStudio = attachEventChannel(TvEventChannel.Scope.STUDIO, TvFirst008State.studioQ2(this),
                         () -> { if (studio != null) studio.requestDiscovery(); });
-                studio=new StudioPrivateReceiver(this,polling,eventStudio);
+                studio=new StudioPrivateReceiver(this,polling,eventStudio,grouped);
+            }else if(!localOnly && studio!=null && grouped){
+                attachEventChannel(TvEventChannel.Scope.STUDIO,TvFirst008State.studioQ2(this),studio::requestDiscovery);
             }
         } catch(RuntimeException refused){android.util.Log.i("SceneVibePublic","STUDIO_Q2_RECEIVER_UNAVAILABLE");}
         current=owner!=null?owner:historical;
@@ -211,5 +321,5 @@ public final class PublicCompanionService extends Service {
     /** Aucun client externe ne peut se lier au service ou récupérer son credential. */
     @Override public IBinder onBind(Intent intent){return null;}
     /** Ferme le worker avant de retirer le propriétaire observable. */
-    @Override public void onDestroy(){for (TvEventChannel channel : eventChannels.values()) channel.close();eventChannels.clear();if(polling!=null)polling.close();if(power!=null)power.close();if(owner!=null)owner.close();if(historical!=null)historical.close();if(studio!=null){studio.close();studio=null;}if(current==owner || current==historical){current=null;libraryOwners=Collections.emptyList();}super.onDestroy();}
+    @Override public void onDestroy(){serviceDestroyed=true;closeEventTransports();if(polling!=null)polling.close();if(power!=null)power.close();if(owner!=null)owner.close();if(historical!=null)historical.close();if(studio!=null){studio.close();studio=null;}if(current==owner || current==historical){current=null;libraryOwners=Collections.emptyList();}super.onDestroy();}
 }

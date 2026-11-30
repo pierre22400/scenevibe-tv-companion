@@ -48,6 +48,7 @@ final class PublicCompanionOwner implements AutoCloseable {
     private TvCloudGate gate = TvCloudGate.UNRESTRICTED;
     private TvCloudPollScheduler.Slot scheduledPoll;
     private boolean eventDiscovery;
+    private final java.util.concurrent.atomic.AtomicReference<JSONObject> eventInbox = new java.util.concurrent.atomic.AtomicReference<>();
     private boolean retryDiscovery;
     private PublicLocalAcquisition acquisition;
     private boolean localRestored;
@@ -156,9 +157,14 @@ final class PublicCompanionOwner implements AutoCloseable {
 
     /** Rouvre le fichier et la preuve depuis le worker sans déclencher son slot réseau. */
     void resumeLocalAcquisition() {
+        restoreOnly(true);
+    }
+
+    /** Restaure aussi au démarrage avant tout événement de distribution. */
+    void restoreOnly(boolean explicit) {
         if (acquisition==null || closed) return;
         worker.execute(()->{
-            try { restoreLocalAcquisition(true); }
+            try { restoreLocalAcquisition(explicit); }
             catch (Exception unavailable) { qualificationTrace("public-acquisition-local-start-refused"); }
         });
     }
@@ -208,6 +214,13 @@ final class PublicCompanionOwner implements AutoCloseable {
 
     /** Déclenche la récupération HTTPS existante après un indice. */
     void requestDiscovery() { if (scheduledPoll != null) scheduledPoll.requestNow(); }
+
+    /** Consomme une boîte déjà authentifiée et réserve les autres appels aux opérations de livraison. */
+    void offerEventInbox(JSONObject inbox) {
+        if (closed || inbox.optJSONArray("commands") == null || inbox.optJSONArray("commands").length() == 0) return;
+        eventInbox.set(inbox);
+        requestDiscovery();
+    }
 
     /** Distingue réception active, code, suivi et repos sans changer la durée des grants. */
     private long coordinatedDelay() {
@@ -435,7 +448,8 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(reference!=null && acquisition==null)reference.renewed(effectDeadline(reference.prepared.binding));
         if (!discover) return;
         qualificationTrace("poll-request");
-        JSONObject polled=client.json("poll",new JSONObject());
+        JSONObject grouped=eventInbox.getAndSet(null);
+        JSONObject polled=grouped==null?client.json("poll",new JSONObject()):grouped;
         qualificationTrace("poll-response");
         JSONArray commands=polled.getJSONArray("commands");
         JSONObject command=null;

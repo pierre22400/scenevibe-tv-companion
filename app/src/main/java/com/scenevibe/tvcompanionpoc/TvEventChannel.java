@@ -6,6 +6,8 @@ import java.net.URI;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import okhttp3.OkHttpClient;
@@ -26,9 +28,16 @@ final class TvEventChannel implements AutoCloseable {
 
     enum Scope { VIEWER, HISTORICAL, STUDIO }
 
+    /** Charge un ticket jetable avec le credential de TV déjà présent dans le magasin. */
+    interface TicketIssuer {
+        /** Interroge l'autorité seulement au départ d'une nouvelle connexion. */
+        Ticket request() throws Exception;
+    }
+
     /** Ticket synthétique provisionné en mémoire par la composition de qualification. */
     static final class Ticket {
         final String authorization;
+        final long connectUntil;
         final long expiresAt;
         final long expiresElapsed;
         final String generation;
@@ -36,12 +45,23 @@ final class TvEventChannel implements AutoCloseable {
 
         /** Capture la borne monotone pour interdire toute prolongation due à l'horloge système. */
         Ticket(String authorization, long expiresAt, String deviceId, String generation) {
+            this(authorization, expiresAt, expiresAt, deviceId, generation, 7_200_000L);
+        }
+
+        /** Distingue l'ouverture courte de la durée réelle du consentement, sans plafond de 24 h. */
+        Ticket(String authorization, long connectUntil, long sessionUntil, String deviceId, String generation) {
+            this(authorization, connectUntil, sessionUntil, deviceId, generation, Long.MAX_VALUE);
+        }
+
+        /** Calcule l'échéance locale à partir des bornes utilisées par chaque composition. */
+        private Ticket(String authorization, long connectUntil, long sessionUntil, String deviceId, String generation, long cap) {
             this.authorization = authorization;
-            this.expiresAt = expiresAt;
+            this.connectUntil = connectUntil;
+            this.expiresAt = sessionUntil;
             this.generation = generation;
             this.deviceId = deviceId;
             this.expiresElapsed = SystemClock.elapsedRealtime()
-                    + Math.min(7_200_000L, Math.max(0L, expiresAt - System.currentTimeMillis()));
+                    + Math.min(cap, Math.max(0L, sessionUntil - System.currentTimeMillis()));
         }
     }
 
@@ -51,8 +71,11 @@ final class TvEventChannel implements AutoCloseable {
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
             .connectTimeout(5, TimeUnit.SECONDS).pingInterval(25, TimeUnit.SECONDS).build();
     private final String endpoint;
-    private final Ticket ticket;
+    private Ticket ticket;
+    private final TicketIssuer issuer;
+    private final ExecutorService ticketWorker;
     private final Runnable discover;
+    private final Runnable afterOpen;
     private final java.util.function.BooleanSupplier sameGeneration;
     private final Runnable retry = this::connect;
     private final Runnable expire = this::expireTicket;
@@ -61,10 +84,23 @@ final class TvEventChannel implements AutoCloseable {
     private int attempts;
     private long openedAt = -1L;
     private boolean closed;
+    private long attemptVersion;
 
     /** Lie un récepteur à son unique canal, sans accès au renderer ni au cache. */
     TvEventChannel(Handler main, TvCloudGate gate, String endpoint, Ticket ticket,
                    java.util.function.BooleanSupplier sameGeneration, Runnable discover) {
+        this(main, gate, endpoint, ticket, null, sameGeneration, discover, discover);
+    }
+
+    /** Compose le canal 004 avec émission à la reconnexion et l'unique rattrapage après abonnement. */
+    TvEventChannel(Handler main, TvCloudGate gate, String endpoint, TicketIssuer issuer,
+                   java.util.function.BooleanSupplier sameGeneration, Runnable afterOpen, Runnable discover) {
+        this(main, gate, endpoint, null, issuer, sameGeneration, afterOpen, discover);
+    }
+
+    /** Vérifie l'origine avant d'admettre un ticket synthétique ou une capacité demandée à l'autorité. */
+    private TvEventChannel(Handler main, TvCloudGate gate, String endpoint, Ticket ticket, TicketIssuer issuer,
+                   java.util.function.BooleanSupplier sameGeneration, Runnable afterOpen, Runnable discover) {
         URI uri = URI.create(endpoint);
         String host = uri.getHost();
         if (!"wss".equals(uri.getScheme()) || host == null || !host.endsWith(".workers.dev")
@@ -76,7 +112,10 @@ final class TvEventChannel implements AutoCloseable {
         this.gate = gate;
         this.endpoint = endpoint;
         this.ticket = ticket;
+        this.issuer = issuer;
+        this.ticketWorker = issuer == null ? null : Executors.newSingleThreadExecutor();
         this.sameGeneration = sameGeneration;
+        this.afterOpen = afterOpen;
         this.discover = discover;
     }
 
@@ -91,8 +130,31 @@ final class TvEventChannel implements AutoCloseable {
 
     /** Ouvre le canal si la génération, l'énergie et la fenêtre du ticket le permettent. */
     private void connect() {
-        if (closed || socket != null || !admitted() || attempts >= MAX_ATTEMPTS) return;
+        if (closed || socket != null || !canConnect() || attempts >= MAX_ATTEMPTS) return;
         attempts++;
+        if (issuer != null) {
+            long version = ++attemptVersion;
+            ticketWorker.execute(() -> fetchTicket(version));
+        } else startSocket();
+    }
+
+    /** Rejette une réponse devenue obsolète après une veille ou un changement de génération. */
+    private void fetchTicket(long version) {
+        Ticket issued;
+        try { issued = issuer.request(); }
+        catch (Exception unavailable) { issued = null; }
+        Ticket answer = issued;
+        main.post(() -> {
+            if (version != attemptVersion || closed || !canConnect()) return;
+            ticket = answer;
+            if (ticket == null || System.currentTimeMillis() >= ticket.connectUntil) scheduleRetry();
+            else startSocket();
+        });
+    }
+
+    /** Ouvre uniquement une socket fraîche avec la capacité lue sur le worker. */
+    private void startSocket() {
+        if (!admitted() || System.currentTimeMillis() >= ticket.connectUntil) return;
         Request request = new Request.Builder().url(endpoint).header("Authorization", ticket.authorization).build();
         socket = client.newWebSocket(request, new WebSocketListener() {
             /** Rattrape un signal perdu après reconnexion. */
@@ -118,7 +180,7 @@ final class TvEventChannel implements AutoCloseable {
         main.postDelayed(expire, Math.max(1L, ticket.expiresElapsed - SystemClock.elapsedRealtime()));
         openedAt = SystemClock.elapsedRealtime();
         // Une lecture après abonnement couvre la fenêtre entre le réveil et la confirmation du socket.
-        discover.run();
+        afterOpen.run();
     }
 
     /** Rejette un signal obsolète, rejoué ou hors schéma avant toute récupération HTTPS. */
@@ -148,9 +210,14 @@ final class TvEventChannel implements AutoCloseable {
 
     /** Autorise l'indice uniquement pour l'installation en cours, avec deux dates limites. */
     private boolean admitted() {
-        return gate.permitsNetwork() && sameGeneration.getAsBoolean()
+        return ticket != null && canConnect()
                 && SystemClock.elapsedRealtime() < ticket.expiresElapsed
                 && System.currentTimeMillis() < ticket.expiresAt;
+    }
+
+    /** Avant émission, seule la possession locale et l'admission réseau sont nécessaires. */
+    private boolean canConnect() {
+        return gate.permitsNetwork() && sameGeneration.getAsBoolean();
     }
 
     /** Termine toute activité lorsque le ticket approche de son échéance locale. */
@@ -162,13 +229,21 @@ final class TvEventChannel implements AutoCloseable {
         if (!BuildConfig.PUBLIC_ACQUISITION_003 && openedAt >= 0
                 && SystemClock.elapsedRealtime() - openedAt >= 30_000L) attempts = 1;
         disconnect();
-        if (denied || !admitted() || attempts >= MAX_ATTEMPTS) return;
+        if (denied || !(issuer == null ? admitted() : canConnect())) return;
+        scheduleRetry();
+    }
+
+    /** Applique un nombre borné d'essais au seul cycle réveillé. */
+    private void scheduleRetry() {
+        if (attempts >= MAX_ATTEMPTS || !canConnect()) return;
         long cap = 2_000L << (attempts - 1);
         main.postDelayed(retry, cap / 2 + ThreadLocalRandom.current().nextLong(cap / 2));
     }
 
     /** Coupe l'admission, y compris les callbacks obsolètes et les reprises planifiées. */
     private void disconnect() {
+        attemptVersion++;
+        if (issuer != null) ticket = null;
         main.removeCallbacks(retry);
         main.removeCallbacks(expire);
         openedAt = -1L;
@@ -181,6 +256,7 @@ final class TvEventChannel implements AutoCloseable {
     @Override public void close() {
         closed = true;
         disconnect();
+        if (ticketWorker != null) ticketWorker.shutdownNow();
         client.dispatcher().executorService().shutdown();
         client.connectionPool().evictAll();
     }

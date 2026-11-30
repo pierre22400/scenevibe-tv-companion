@@ -62,9 +62,14 @@ final class TvCloudPollScheduler implements AutoCloseable {
 
     /** Cancels future polls on standby or makes all receivers eligible on wake. */
     void setStandby(boolean standby) {
+        setStandby(standby, true);
+    }
+
+    /** Le mode groupé peut réouvrir l'admission sans déclencher les trois lectures historiques. */
+    void setStandby(boolean standby, boolean discoverOnWake) {
         if (closed || standby == !gate.permitsNetwork()) return;
         gate.setSuspended(standby);
-        if (!standby) {
+        if (!standby && discoverOnWake) {
             long now = loop.now();
             for (Slot slot : slots) {
                 slot.due = now;

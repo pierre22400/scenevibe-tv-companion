@@ -15,6 +15,24 @@ import static org.junit.Assert.*;
 
 /** Runs the real service scheduler with a deterministic clock and a loopback HTTP counter. */
 public final class TvCloudPollSchedulerTest {
+    /** Le réveil 004 laisse les trois slots garés jusqu'à une vraie boîte groupée. */
+    @Test public void groupedWakeDoesNotScheduleThreeLegacyReads() {
+        Clock clock = new Clock();
+        AtomicInteger invocations = new AtomicInteger();
+        try (TvCloudPollScheduler schedule = new TvCloudPollScheduler(clock)) {
+            for (int source = 0; source < 3; source++)
+                schedule.registerRequested((requested, done) -> {
+                    invocations.incrementAndGet();
+                    done.accept(TvCloudPollScheduler.WAIT_FOR_EVENT);
+                }, false);
+            schedule.setStandby(true, false);
+            clock.advance(86_400_000);
+            schedule.setStandby(false, false);
+            clock.advance(86_400_000);
+            assertEquals(0, invocations.get());
+            assertTrue(schedule.gate().permitsNetwork());
+        }
+    }
     /** Single delayed task, matching ownership of an Android service Looper. */
     private static final class Clock implements TvCloudPollScheduler.Loop {
         private long time, due;

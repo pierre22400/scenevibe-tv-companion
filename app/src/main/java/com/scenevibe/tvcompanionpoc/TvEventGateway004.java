@@ -1,0 +1,130 @@
+package com.scenevibe.tvcompanionpoc;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import org.json.JSONObject;
+
+/**
+ * Port de qualification 004. Réemploie chaque namespace TV-FIRST et n'envoie
+ * ses preuves qu'à l'origine SceneVibe dédiée. Le broker ne reçoit qu'un ticket.
+ */
+final class TvEventGateway004 implements AutoCloseable {
+    static final String BROKER = "wss://snowy-darkness-cc96.pierredenisfr.workers.dev/listen";
+    private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
+    private static final int RESPONSE_LIMIT = 1_048_576;
+    private final String origin;
+    private final TvCloudGate gate;
+    private final OkHttpClient client = new OkHttpClient.Builder().followRedirects(false)
+            .followSslRedirects(false).retryOnConnectionFailure(false)
+            .callTimeout(12, TimeUnit.SECONDS).build();
+
+    /** Limite les credentials persistés au seul Preview désigné. */
+    TvEventGateway004(String origin, TvCloudGate gate) {
+        if (!origin.matches("https://scenevibe-operator-disposable-[a-z0-9]+-archc-ode\\.vercel\\.app"))
+            throw new IllegalArgumentException("SCENEVIBE_004_GATEWAY");
+        this.origin = origin;
+        this.gate = gate;
+    }
+
+    /** Conserve la représentation serveur de chacune des trois autorités. */
+    private static String key(TvEventChannel.Scope scope) { return scope.name().toLowerCase(Locale.ROOT); }
+
+    /** Réutilise le bearer local et valide les bornes de l'ouverture sans demander d'appairage. */
+    TvEventChannel.Ticket ticket(TvEventChannel.Scope scope, TvFirst008State state, JSONObject binding) throws Exception {
+        JSONObject payload = new JSONObject().put(key(scope), possession(state, binding));
+        JSONObject result = admitted(request("tickets", payload), scope);
+        if (result == null || !unchanged(state, binding)) throw new IllegalStateException("EVENT_004_UNAVAILABLE");
+        MultimediaDeliveryProfile.closed(result, "endpoint", "ticket", "connectUntil", "sessionUntil");
+        String token = result.getString("ticket");
+        long connect = result.getLong("connectUntil");
+        long session = result.getLong("sessionUntil");
+        long now = System.currentTimeMillis();
+        if (!BROKER.equals(result.getString("endpoint")) || !token.matches("[A-Za-z0-9+/]{1,720}\\.[a-f0-9]{64}")
+                || connect <= now || connect > now + 120_000 || session < connect || session > 9_007_199_254_740_991L)
+            throw new IllegalArgumentException("EVENT_004_TICKET_REFUSED");
+        return new TvEventChannel.Ticket("Bearer " + token, connect, session,
+                binding.getString("deviceId"), binding.getString("generation"));
+    }
+
+    /** Lit une fois les boîtes des autorités demandées et ignore les réponses pour une ancienne identité. */
+    Map<TvEventChannel.Scope, JSONObject> wake(Map<TvEventChannel.Scope, TvFirst008State> sources) throws Exception {
+        Map<TvEventChannel.Scope, JSONObject> snapshots = new EnumMap<>(TvEventChannel.Scope.class);
+        Map<TvEventChannel.Scope, JSONObject> delivered = new EnumMap<>(TvEventChannel.Scope.class);
+        JSONObject payload = new JSONObject();
+        for (Map.Entry<TvEventChannel.Scope, TvFirst008State> item : sources.entrySet()) {
+            try {
+                JSONObject identity = item.getValue().read("identity");
+                if (identity != null) {
+                    payload.put(key(item.getKey()), possession(item.getValue(), identity));
+                    snapshots.put(item.getKey(), identity);
+                }
+            } catch (Exception refused) {
+                // Ne pas déplacer le credential d'une autre autorité pour remplacer celui-ci.
+            }
+        }
+        if (snapshots.isEmpty()) return delivered;
+        JSONObject response = request("wake", payload);
+        for (Map.Entry<TvEventChannel.Scope, JSONObject> item : snapshots.entrySet()) {
+            JSONObject value = admitted(response, item.getKey());
+            if (value != null && unchanged(sources.get(item.getKey()), item.getValue())) delivered.put(item.getKey(), value);
+        }
+        return delivered;
+    }
+
+    /** Compare appareil et génération sans modifier leur persistance ni leurs cookies navigateur. */
+    static boolean unchanged(TvFirst008State state, JSONObject previous) {
+        JSONObject current = state.read("identity");
+        return current != null && previous.optString("deviceId").equals(current.optString("deviceId"))
+                && previous.optString("generation").equals(current.optString("generation"));
+    }
+
+    /** Résout le credential original lié à la même identité au moment du départ. */
+    private static JSONObject possession(TvFirst008State state, JSONObject binding) throws Exception {
+        if (!unchanged(state, binding)) throw new IllegalStateException("EVENT_004_GENERATION_CHANGED");
+        return new JSONObject().put("deviceId", TvFirst008Wire.uuid(binding.getString("deviceId")))
+                .put("generation", TvFirst008Wire.uuid(binding.getString("generation"))).put("token", state.token(binding));
+    }
+
+    /** Distingue une lecture valide d'un refus ou d'une panne sans fabriquer de boîte vide. */
+    private static JSONObject admitted(JSONObject response, TvEventChannel.Scope scope) {
+        JSONObject item = response.optJSONObject(key(scope));
+        return item != null && "read".equals(item.optString("state")) ? item.optJSONObject("inbox") : null;
+    }
+
+    /** Télécharge un JSON borné, sans redirection et sans accès réseau si la TV dort. */
+    private JSONObject request(String phase, JSONObject data) throws Exception {
+        gate.requireNetwork();
+        Request request = new Request.Builder().url(origin + "/api/event-driven004/" + phase)
+                .header("Origin", origin).post(RequestBody.create(data.toString(), JSON)).build();
+        try (Response response = client.newCall(request).execute()) {
+            if (!response.isSuccessful() || response.body() == null || response.body().contentLength() > RESPONSE_LIMIT)
+                throw new IllegalStateException("EVENT_004_HTTP_" + response.code());
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = response.body().byteStream()) {
+                byte[] chunk = new byte[4096];
+                for (int size; (size = in.read(chunk)) != -1;) {
+                    gate.requireNetwork();
+                    if (out.size() + size > RESPONSE_LIMIT) throw new IllegalStateException("EVENT_004_JSON_LIMIT");
+                    out.write(chunk, 0, size);
+                }
+            }
+            return new JSONObject(TvFirst008Wire.utf8(out.toByteArray()));
+        }
+    }
+
+    /** Annule les seules opérations réseau du canal, sans effacer la possession. */
+    @Override public void close() {
+        client.dispatcher().cancelAll();
+        client.connectionPool().evictAll();
+        client.dispatcher().executorService().shutdown();
+    }
+}

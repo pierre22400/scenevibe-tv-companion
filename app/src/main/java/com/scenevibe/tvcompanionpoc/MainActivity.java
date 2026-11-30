@@ -80,6 +80,13 @@ public final class MainActivity extends Activity {
         LinearLayout controls = createRuntimeControls();
         if (BuildConfig.PUBLIC_ACQUISITION_003) addButton(controls,"Reprendre la Track publique acquise",
                 () -> PublicCompanionService.resumeAcquired(this));
+        if (!BuildConfig.EVENT_004_GATEWAY.isEmpty()) {
+            boolean listening = PublicCompanionService.eventChannelEnabled(this);
+            addButton(controls, listening ? "Suspendre la réception des nouveaux envois" : "Rétablir la réception des nouveaux envois", () -> {
+                PublicCompanionService.setEventChannelEnabled(this, !listening);
+                recreate();
+            });
+        }
         if (BuildConfig.PUBLIC_VIEWER_001) {
             // These controls are registered and styled by the existing Settings focus controller.
             addButton(controls, "Associer ma TV au catalogue public",
