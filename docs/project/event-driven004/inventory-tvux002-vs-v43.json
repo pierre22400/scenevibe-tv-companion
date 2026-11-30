@@ -1,0 +1,42 @@
+{
+  "previous": {
+    "suites": 127,
+    "cases": 1474,
+    "passed": 1473,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "current": {
+    "suites": 129,
+    "cases": 1488,
+    "passed": 1487,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "added": [
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.corruptionAndPlainCacheCannotStartPlayback",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.explicitNewSendOfSameRevisionUsesNoMediaDownload",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.incompleteDownloadOrFakeReceiptCannotCreateOwnership",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.inspectionDoesNotCollectAmbiguousLegacyCache",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.missingReceiptPreservesOldAcquisitionAcrossRestart",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.restartWithoutIdentityOrCloudKeepsTextAndAudioAfterWithdrawal",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.withdrawnReleaseCannotBeAcquiredAgain",
+    "com.scenevibe.tvcompanionpoc.Resource001dCacheMigrationTest.expiredCommandDoesNotMeanTheDiskFormatWasLost",
+    "com.scenevibe.tvcompanionpoc.Resource001dCacheMigrationTest.genericAccountMessagesDoNotProveLossOfTheIndependentPublicCache",
+    "com.scenevibe.tvcompanionpoc.Resource001dCacheMigrationTest.unchangedV42CodecReopensUnderV43WithoutLosingPointerOrAudio",
+    "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest.eventReceiverKeepsTimedAuthorizationSeparate",
+    "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest.eventReceiverParksAndCoalescesSignals",
+    "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest.groupedWakeDoesNotScheduleThreeLegacyReads",
+    "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest.localPlaybackAtStartupKeepsNetworkSlotParked"
+  ],
+  "missing": [],
+  "changed": []
+}
