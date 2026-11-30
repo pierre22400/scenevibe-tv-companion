@@ -12,8 +12,8 @@
   },
   "current": {
     "suites": 125,
-    "cases": 1451,
-    "passed": 1450,
+    "cases": 1452,
+    "passed": 1451,
     "skipped": 1,
     "failure": 0,
     "error": 0,
@@ -25,6 +25,7 @@
     "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.corruptionAndPlainCacheCannotStartPlayback",
     "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.explicitNewSendOfSameRevisionUsesNoMediaDownload",
     "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.incompleteDownloadOrFakeReceiptCannotCreateOwnership",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.inspectionDoesNotCollectAmbiguousLegacyCache",
     "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.missingReceiptPreservesOldAcquisitionAcrossRestart",
     "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.restartWithoutIdentityOrCloudKeepsTextAndAudioAfterWithdrawal",
     "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.withdrawnReleaseCannotBeAcquiredAgain",
