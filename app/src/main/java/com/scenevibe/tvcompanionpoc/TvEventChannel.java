@@ -49,7 +49,7 @@ final class TvEventChannel implements AutoCloseable {
     private final TvCloudGate gate;
     private final OkHttpClient client = new OkHttpClient.Builder()
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-            .connectTimeout(5, TimeUnit.SECONDS).build();
+            .connectTimeout(5, TimeUnit.SECONDS).pingInterval(25, TimeUnit.SECONDS).build();
     private final String endpoint;
     private final Ticket ticket;
     private final Runnable discover;

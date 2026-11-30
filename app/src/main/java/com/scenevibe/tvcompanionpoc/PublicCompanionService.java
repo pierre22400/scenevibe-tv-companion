@@ -33,7 +33,7 @@ public final class PublicCompanionService extends Service {
     static final String SHOW_STUDIO_PAIRING="com.scenevibe.tvcompanionpoc.SHOW_STUDIO_PAIRING";
     static final String SHOW_PUBLIC_PAIRING="com.scenevibe.tvcompanionpoc.SHOW_PUBLIC_PAIRING";
     private static PublicCompanionOwner ownedFixture;
-    private static PilotFixture eventFixture;
+    private static volatile PilotFixture eventFixture;
     private final Map<TvEventChannel.Scope, TvEventChannel> eventChannels = new EnumMap<>(TvEventChannel.Scope.class);
 
     /** Composition de test en mémoire, jamais distribuée par Intent. */
@@ -125,10 +125,11 @@ public final class PublicCompanionService extends Service {
 
     /** Crée une connexion seulement pour une identité synthétique inscrite au banc. */
     private boolean attachEventChannel(TvEventChannel.Scope scope, TvFirst008State identity, Runnable discover) {
-        if (polling == null || eventFixture == null || eventChannels.containsKey(scope)) return eventChannels.containsKey(scope);
-        TvEventChannel.Ticket ticket = eventFixture.tickets.get(scope);
+        PilotFixture fixture = eventFixture;
+        if (polling == null || fixture == null || eventChannels.containsKey(scope)) return eventChannels.containsKey(scope);
+        TvEventChannel.Ticket ticket = fixture.tickets.get(scope);
         if (ticket == null) return false;
-        TvEventChannel channel = new TvEventChannel(new Handler(Looper.getMainLooper()), polling.gate(), eventFixture.endpoint, ticket,
+        TvEventChannel channel = new TvEventChannel(new Handler(Looper.getMainLooper()), polling.gate(), fixture.endpoint, ticket,
                 () -> {
                     JSONObject currentIdentity = identity.read("identity");
                     return currentIdentity != null && ticket.deviceId.equals(currentIdentity.optString("deviceId"))
