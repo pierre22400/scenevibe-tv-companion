@@ -78,6 +78,8 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         LinearLayout controls = createRuntimeControls();
+        if (BuildConfig.PUBLIC_ACQUISITION_003) addButton(controls,"Reprendre la Track publique acquise",
+                () -> PublicCompanionService.resumeAcquired(this));
         if (BuildConfig.PUBLIC_VIEWER_001) {
             // These controls are registered and styled by the existing Settings focus controller.
             addButton(controls, "Associer ma TV au catalogue public",

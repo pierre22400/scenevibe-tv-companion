@@ -180,7 +180,7 @@ public final class PublicLocalAcquisitionTest {
                 .put("text",true).put("audio",true),first.binding));
         assertTrue(PublicLocalAcquisition.legacyMatches(new JSONObject().put("commandId",first.binding.command)
                 .put("viewer",true).put("text",true).put("audio",true),first.binding));
-        Files.writeString(first.directory.toPath().resolve("package.json"),"corrupt");
+        Files.write(first.directory.toPath().resolve("package.json"), "corrupt".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThrows(IllegalArgumentException.class,()->cache.readAcquired(acquisition.read()));
     }
 }

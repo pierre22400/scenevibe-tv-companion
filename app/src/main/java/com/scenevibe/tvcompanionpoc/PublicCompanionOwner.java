@@ -120,17 +120,18 @@ final class PublicCompanionOwner implements AutoCloseable {
     }
 
     /** Relit les octets avant toute requête et conserve l'arrêt volontaire du spectateur. */
-    private void restoreLocalAcquisition() throws Exception {
+    private void restoreLocalAcquisition(boolean explicit) throws Exception {
         PublicLocalAcquisition.Receipt receipt=acquisition.read();
         PublicMultimediaCache source;
         PublicMultimediaCache.Prepared ready;
+        JSONObject legacyPreferences=null;
         if (receipt==null) {
             String generation=new MultimediaCacheDomain(context,true,acquisition).current();
             if (generation==null) return;
             source=new PublicMultimediaCache(context,generation,acquisition);
             ready=source.read();
-            JSONObject preference=commandMetadata.read("publicPreferences");
-            if (ready==null || !PublicLocalAcquisition.legacyMatches(preference,ready.binding)) return;
+            legacyPreferences=commandMetadata.read("publicPreferences");
+            if (ready==null || !PublicLocalAcquisition.legacyMatches(legacyPreferences,ready.binding)) return;
             acquisition.confirm(ready,historical,true);
         } else {
             if (receipt.historical!=historical) return;
@@ -140,14 +141,25 @@ final class PublicCompanionOwner implements AutoCloseable {
         if (ready==null) return;
         observeAcquired(ready);
         if (viewerPreferences==null) return;
-        viewerPreferences.initialize(commandMetadata.read("publicPreferences"));
+        viewerPreferences.initialize(legacyPreferences);
         onMain(()->{
             android.content.SharedPreferences playback=context.getSharedPreferences("public001d_playback",0);
+            if (explicit && ready.binding.command.equals(playback.getString("stoppedCommand",""))
+                    && !playback.edit().remove("stoppedCommand").remove("stoppedVersion").commit()) return false;
             if (!ready.binding.command.equals(playback.getString("stoppedCommand",""))
                     && (viewerPreferences.text() || viewerPreferences.audio())
                     && TvFirst009TextServiceOwner.publicCommand()==null && hasEffectPermissions())
                 TvFirst009TextServiceOwner.requestPublicStart(context,new PublicRuntimeReference(ready,viewerPreferences,acquisition));
             return true;
+        });
+    }
+
+    /** Rouvre le fichier et la preuve depuis le worker sans déclencher son slot réseau. */
+    void resumeLocalAcquisition() {
+        if (acquisition==null || closed) return;
+        worker.execute(()->{
+            try { restoreLocalAcquisition(true); }
+            catch (Exception unavailable) { qualificationTrace("public-acquisition-local-start-refused"); }
         });
     }
 
@@ -169,7 +181,10 @@ final class PublicCompanionOwner implements AutoCloseable {
     void start(TvCloudPollScheduler scheduler) { start(scheduler, false); }
 
     /** Le pilote garde les contrôles en restitution et attend un signal pour la découverte. */
-    void start(TvCloudPollScheduler scheduler, boolean events) {
+    void start(TvCloudPollScheduler scheduler, boolean events) { start(scheduler,events,true); }
+
+    /** Peut démarrer le service pour une restitution seule, sans rattrapage initial. */
+    void start(TvCloudPollScheduler scheduler, boolean events, boolean discoverAtStart) {
         if (scheduler == null) { start(); return; }
         if (scheduledPoll != null) return;
         gate = scheduler.gate();
@@ -188,7 +203,7 @@ final class PublicCompanionOwner implements AutoCloseable {
             } catch (java.util.concurrent.RejectedExecutionException stopped) {
                 complete.accept(TvCloudPollingPolicy.IDLE_MS);
             }
-        });
+        },discoverAtStart);
     }
 
     /** Déclenche la récupération HTTPS existante après un indice. */
@@ -347,7 +362,7 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(closed)return;
         if (acquisition!=null && !localRestored) {
             localRestored=true;
-            try { restoreLocalAcquisition(); }
+            try { restoreLocalAcquisition(false); }
             catch (Exception invalidLocal) { qualificationTrace("public-acquisition-restore-refused"); }
         }
         if (acquisition!=null && !discover) return;
@@ -369,7 +384,7 @@ final class PublicCompanionOwner implements AutoCloseable {
         String generation=identity.getString("generation");
         boolean restored=false;
         if(cacheGeneration!=null && !generation.equals(cacheGeneration)){
-            if(reference!=null)reference.invalidate();
+            if(acquisition==null && reference!=null)reference.invalidate();
             reference=null;cache=null;prepared=null;
             if (acquisition==null) cachedEntry=null;
             pendingEntry=null;publishLibrary();
@@ -385,7 +400,8 @@ final class PublicCompanionOwner implements AutoCloseable {
             restored=prepared!=null;
         }
         if(prepared!=null && !cache.matches(prepared.binding)){
-            invalidateReference();
+            if(acquisition==null)invalidateReference();
+            else reference=null;
             prepared=null;if(acquisition==null)cachedEntry=null;publishLibrary();
         }
         activeReference=reference!=null && (scheduledPoll==null ||

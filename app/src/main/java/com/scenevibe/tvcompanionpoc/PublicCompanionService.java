@@ -33,6 +33,7 @@ public final class PublicCompanionService extends Service {
     private static volatile StudioPrivateReceiver studio;
     static final String SHOW_STUDIO_PAIRING="com.scenevibe.tvcompanionpoc.SHOW_STUDIO_PAIRING";
     static final String SHOW_PUBLIC_PAIRING="com.scenevibe.tvcompanionpoc.SHOW_PUBLIC_PAIRING";
+    private static final String RESUME_ACQUIRED="com.scenevibe.tvcompanionpoc.RESUME_ACQUIRED";
     private static PublicCompanionOwner ownedFixture;
     private static volatile PilotFixture eventFixture;
     private final Map<TvEventChannel.Scope, TvEventChannel> eventChannels = new EnumMap<>(TvEventChannel.Scope.class);
@@ -89,6 +90,16 @@ public final class PublicCompanionService extends Service {
             android.util.Log.i("SceneVibePublic","HISTORICAL_RECEIVER_START_UNAVAILABLE");
         }
     }
+    /** Démarre uniquement la restitution du dernier acquis depuis les réglages TV. */
+    static void resumeAcquired(android.content.Context context) {
+        if (!BuildConfig.PUBLIC_ACQUISITION_003) return;
+        try {
+            context.startForegroundService(new Intent(context,PublicCompanionService.class).setAction(RESUME_ACQUIRED));
+        } catch (RuntimeException unavailable) {
+            android.util.Log.i("SceneVibePublic","PUBLIC_ACQUISITION_START_UNAVAILABLE");
+        }
+    }
+
     /** Accède uniquement au récepteur Q2 de cette instance, sans lire de secret. */
     static StudioPrivateReceiver studio(){return studio;}
 
@@ -152,12 +163,13 @@ public final class PublicCompanionService extends Service {
         if (BuildConfig.PUBLIC_ACQUISITION_003 && acquisition==null) acquisition=new PublicLocalAcquisition(this);
         startPowerMonitoring();
         boolean pair=intent!=null && SHOW_PUBLIC_PAIRING.equals(intent.getAction());
+        boolean localOnly=acquisition!=null && intent!=null && RESUME_ACQUIRED.equals(intent.getAction());
         try{
             if(historical==null && (hasHistoricalIdentity(this) || acquisition!=null && BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C)){
                 historical=PublicCompanionOwner.historical(this);
                 historical.useLocalAcquisition(acquisition,false);
                 historical.start(polling, attachEventChannel(TvEventChannel.Scope.HISTORICAL,
-                        new TvFirst008State(this), historical::requestDiscovery));
+                        new TvFirst008State(this), historical::requestDiscovery),!localOnly);
             }
         }catch(RuntimeException refused){
             failure="Réception historique indisponible.";
@@ -168,13 +180,17 @@ public final class PublicCompanionService extends Service {
                 owner=ownedFixture!=null?ownedFixture:new PublicCompanionOwner(this);
                 owner.useLocalAcquisition(acquisition,pair);
                 owner.start(polling, attachEventChannel(TvEventChannel.Scope.VIEWER,
-                        PublicCompanionOwner.identityState(this), owner::requestDiscovery));
+                        PublicCompanionOwner.identityState(this), owner::requestDiscovery),!localOnly);
             } else if (owner!=null && pair && acquisition!=null) owner.requestPairing();
         }catch(RuntimeException refused){
             failure="Catalogue public non configuré dans cet environnement.";
         }
+        if (localOnly) {
+            if (historical!=null) historical.resumeLocalAcquisition();
+            if (owner!=null) owner.resumeLocalAcquisition();
+        }
         try {
-            if(studio==null && !BuildConfig.STUDIO_PRIVATE_ORIGIN.isEmpty()
+            if(!localOnly && studio==null && !BuildConfig.STUDIO_PRIVATE_ORIGIN.isEmpty()
                     && (intent!=null && SHOW_STUDIO_PAIRING.equals(intent.getAction()) || StudioPrivateReceiver.hasIdentity(this))) {
                 boolean eventStudio = attachEventChannel(TvEventChannel.Scope.STUDIO, TvFirst008State.studioQ2(this),
                         () -> { if (studio != null) studio.requestDiscovery(); });

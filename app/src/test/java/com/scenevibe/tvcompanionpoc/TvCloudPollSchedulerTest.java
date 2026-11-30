@@ -165,6 +165,24 @@ public final class TvCloudPollSchedulerTest {
         }
     }
 
+    /** Une reprise explicitement locale n'inscrit aucune lecture avant le prochain événement. */
+    @Test public void localPlaybackAtStartupKeepsNetworkSlotParked() {
+        Clock clock = new Clock();
+        AtomicInteger requests = new AtomicInteger();
+        try (TvCloudPollScheduler schedule = new TvCloudPollScheduler(clock)) {
+            var slot=schedule.registerRequested((requested,done)->{
+                assertTrue(requested);
+                requests.incrementAndGet();
+                done.accept(TvCloudPollScheduler.WAIT_FOR_EVENT);
+            }, false);
+            clock.advance(24L*60*60*1000);
+            assertEquals(0,requests.get());
+            slot.requestNow();
+            clock.advance(0);
+            assertEquals(1,requests.get());
+        }
+    }
+
     /** Guards the exact energy and backoff thresholds independently of Android OEM behavior. */
     @Test public void standbyAndBackoffRequireAllSignals() {
         assertTrue(TvCloudPowerPolicy.confirmedStandby(false, TvCloudPowerPolicy.DisplayPower.INACTIVE, false));

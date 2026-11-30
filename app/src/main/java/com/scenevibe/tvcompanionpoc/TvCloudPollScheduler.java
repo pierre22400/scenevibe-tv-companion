@@ -46,9 +46,12 @@ final class TvCloudPollScheduler implements AutoCloseable {
     }
 
     /** Inscrit un récepteur qui distingue rattrapage et contrôles de droit. */
-    Slot registerRequested(RequestedPoll poll) {
+    Slot registerRequested(RequestedPoll poll) { return registerRequested(poll,true); }
+
+    /** Un démarrage demandé uniquement pour une copie locale ne crée pas de lecture Cloud. */
+    Slot registerRequested(RequestedPoll poll, boolean initiallyDue) {
         if (closed) throw new IllegalStateException("TV_CLOUD_SCHEDULER_CLOSED");
-        Slot slot = new Slot(poll);
+        Slot slot = new Slot(poll,initiallyDue);
         slots.add(slot);
         arm();
         return slot;
@@ -124,7 +127,11 @@ final class TvCloudPollScheduler implements AutoCloseable {
         private boolean expedited;
         private boolean requested = true;
         /** Initializes new receivers as eligible. */
-        private Slot(RequestedPoll poll) { this.poll = poll; due = loop.now(); }
+        private Slot(RequestedPoll poll, boolean initiallyDue) {
+            this.poll=poll;
+            due=initiallyDue?loop.now():WAIT_FOR_EVENT;
+            requested=initiallyDue;
+        }
         /** Expedites an active pairing without opening network admission in standby. */
         void requestNow() {
             if (closed) return;

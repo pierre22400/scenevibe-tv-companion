@@ -1,0 +1,35 @@
+{
+  "previous": {
+    "suites": 124,
+    "cases": 1444,
+    "passed": 1443,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "current": {
+    "suites": 125,
+    "cases": 1451,
+    "passed": 1450,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "added": [
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.corruptionAndPlainCacheCannotStartPlayback",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.explicitNewSendOfSameRevisionUsesNoMediaDownload",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.incompleteDownloadOrFakeReceiptCannotCreateOwnership",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.missingReceiptPreservesOldAcquisitionAcrossRestart",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.restartWithoutIdentityOrCloudKeepsTextAndAudioAfterWithdrawal",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.withdrawnReleaseCannotBeAcquiredAgain",
+    "com.scenevibe.tvcompanionpoc.TvCloudPollSchedulerTest.localPlaybackAtStartupKeepsNetworkSlotParked"
+  ],
+  "missing": [],
+  "changed": []
+}
