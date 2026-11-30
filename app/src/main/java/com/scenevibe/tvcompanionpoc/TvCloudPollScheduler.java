@@ -6,6 +6,7 @@ import java.util.function.LongConsumer;
 
 /** Serializes discovery across receivers, with one task on the service Looper. */
 final class TvCloudPollScheduler implements AutoCloseable {
+    static final long WAIT_FOR_EVENT = Long.MAX_VALUE;
     /** Monotonic clock and delayed execution, with an injectable qualification loop. */
     interface Loop {
         /** Reads the monotonic timestamp. */
@@ -22,6 +23,12 @@ final class TvCloudPollScheduler implements AutoCloseable {
         void run(LongConsumer complete);
     }
 
+    /** Indique si le cycle résulte d'un réveil, d'un signal ou d'une action locale. */
+    interface RequestedPoll {
+        /** Distinguishes demand from a timer reserved for ongoing security or delivery. */
+        void run(boolean requested, LongConsumer complete);
+    }
+
     private final Loop loop;
     private final TvCloudGate gate = new TvCloudGate();
     private final List<Slot> slots = new ArrayList<>();
@@ -35,6 +42,11 @@ final class TvCloudPollScheduler implements AutoCloseable {
 
     /** Registers a service receiver once per service instance. */
     Slot register(Poll poll) {
+        return registerRequested((requested, complete) -> poll.run(complete));
+    }
+
+    /** Inscrit un récepteur qui distingue rattrapage et contrôles de droit. */
+    Slot registerRequested(RequestedPoll poll) {
         if (closed) throw new IllegalStateException("TV_CLOUD_SCHEDULER_CLOSED");
         Slot slot = new Slot(poll);
         slots.add(slot);
@@ -51,7 +63,10 @@ final class TvCloudPollScheduler implements AutoCloseable {
         gate.setSuspended(standby);
         if (!standby) {
             long now = loop.now();
-            for (Slot slot : slots) slot.due = now;
+            for (Slot slot : slots) {
+                slot.due = now;
+                slot.requested = true;
+            }
             if (flight != null) flight.expedited = true;
         }
         arm();
@@ -62,7 +77,7 @@ final class TvCloudPollScheduler implements AutoCloseable {
         loop.remove(task);
         if (closed || !gate.permitsNetwork() || flight != null) return;
         Slot earliest = earliest();
-        if (earliest != null) loop.post(task, Math.max(0L, earliest.due - loop.now()));
+        if (earliest != null && earliest.due != WAIT_FOR_EVENT) loop.post(task, Math.max(0L, earliest.due - loop.now()));
     }
 
     /** Finds the next eligible receiver in stable registration order. */
@@ -79,14 +94,16 @@ final class TvCloudPollScheduler implements AutoCloseable {
         if (next == null || next.due > loop.now()) { arm(); return; }
         flight = next;
         long ticket = ++sequence;
-        next.poll.run(delay -> complete(next, ticket, delay));
+        boolean requested = next.requested;
+        next.requested = false;
+        next.poll.run(requested, delay -> complete(next, ticket, delay));
     }
 
     /** Rejects stale or duplicate callback delivery. */
     private void complete(Slot slot, long ticket, long delay) {
         if (closed || slot != flight || ticket != sequence) return;
         flight = null;
-        slot.due = loop.now() + (slot.expedited ? 0L : Math.max(1L, delay));
+        slot.due = slot.expedited ? loop.now() : delay == WAIT_FOR_EVENT ? WAIT_FOR_EVENT : loop.now() + Math.max(1L, delay);
         slot.expedited = false;
         arm();
     }
@@ -102,15 +119,17 @@ final class TvCloudPollScheduler implements AutoCloseable {
 
     /** Represents a receiver's next eligible cycle. */
     final class Slot {
-        private final Poll poll;
+        private final RequestedPoll poll;
         private long due;
         private boolean expedited;
+        private boolean requested = true;
         /** Initializes new receivers as eligible. */
-        private Slot(Poll poll) { this.poll = poll; due = loop.now(); }
+        private Slot(RequestedPoll poll) { this.poll = poll; due = loop.now(); }
         /** Expedites an active pairing without opening network admission in standby. */
         void requestNow() {
             if (closed) return;
             if (flight == this) expedited = true;
+            requested = true;
             due = loop.now();
             arm();
         }

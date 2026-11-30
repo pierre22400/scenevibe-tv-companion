@@ -13,6 +13,8 @@ import com.scenevibe.tvcompanionpoc.presentation.TvAccountSource;
  */
 final class StudioPrivateReceiver {
     final TvFirst008Source source;
+    private final boolean eventDiscovery;
+    private boolean catchUp;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable tick=this::poll;
     private boolean closed, cacheChecked, refreshAtStart;
@@ -30,6 +32,12 @@ final class StudioPrivateReceiver {
 
     /** Registers Studio with the shared suspension and retry policy when enabled. */
     StudioPrivateReceiver(Context context, TvCloudPollScheduler scheduler) {
+        this(context, scheduler, false);
+    }
+
+    /** Conserve la restauration et associe la boîte privée au mode expérimental si demandé. */
+    StudioPrivateReceiver(Context context, TvCloudPollScheduler scheduler, boolean events) {
+        eventDiscovery = events && scheduler != null;
         source=TvFirst008Source.studioQ2(context);
         if (scheduler == null) {
             source.resume();
@@ -38,9 +46,12 @@ final class StudioPrivateReceiver {
             gate = scheduler.gate();
             refreshAtStart = true;
             source.resumeScheduled(gate, () -> scheduledPoll.requestNow());
-            scheduledPoll = scheduler.register(this::pollScheduled);
+            scheduledPoll = scheduler.registerRequested(this::pollScheduled);
         }
     }
+
+    /** Demande une lecture authentifiée de la boîte privée. */
+    void requestDiscovery() { if (scheduledPoll != null) scheduledPoll.requestNow(); }
 
     /** Confirme l'existence locale de l'identité, sans lire ni renouveler le credential. */
     static boolean hasIdentity(Context context) {
@@ -89,7 +100,8 @@ final class StudioPrivateReceiver {
     }
 
     /** Performs one inbox, association or inert-cache step under the common scheduler. */
-    private void pollScheduled(LongConsumer complete) {
+    private void pollScheduled(boolean requested, LongConsumer complete) {
+        if (eventDiscovery && requested) catchUp = true;
         if (closed || !gate.permitsNetwork() || source.busy()) {
             complete.accept(TvCloudPollingPolicy.PROGRESS_MS);
             return;
@@ -101,7 +113,7 @@ final class StudioPrivateReceiver {
             source.refreshScheduled(ok -> finishScheduled(complete, ok,
                     source.accountStage() == TvAccountSource.AccountStage.CODE ? 2_000L : 1L));
         } else if (stage != TvAccountSource.AccountStage.ASSOCIATED) {
-            complete.accept(TvCloudPollingPolicy.IDLE_MS);
+            complete.accept(idleDelay());
         } else if (!cacheChecked) {
             source.restoreMultimedia(value -> {
                 prepared = value;
@@ -110,10 +122,20 @@ final class StudioPrivateReceiver {
                 cacheChecked = ok;
                 finishScheduled(complete, ok, 1L);
             });
+        } else if (!eventDiscovery || catchUp || pending != null && !pending.cacheConfirmed) {
+            source.pollStudioPrivate(this::received, ok -> {
+                if (ok) catchUp = false;
+                finishScheduled(complete, ok, source.busy() || eventDiscovery && pending != null && !pending.cacheConfirmed
+                        ? TvCloudPollingPolicy.PROGRESS_MS : idleDelay());
+            });
         } else {
-            source.pollStudioPrivate(this::received, ok -> finishScheduled(complete, ok,
-                    source.busy() ? TvCloudPollingPolicy.PROGRESS_MS : TvCloudPollingPolicy.IDLE_MS));
+            complete.accept(idleDelay());
         }
+    }
+
+    /** Parke la découverte hors livraison lorsque le canal est sélectionné. */
+    private long idleDelay() {
+        return eventDiscovery ? TvCloudPollScheduler.WAIT_FOR_EVENT : TvCloudPollingPolicy.IDLE_MS;
     }
 
     /** Distinguishes a real failure from an interruption by confirmed standby. */
@@ -125,7 +147,8 @@ final class StudioPrivateReceiver {
             complete.accept(next);
         } else {
             failures = Math.min(TvCloudPollingPolicy.MAX_FAILURES, failures + 1);
-            complete.accept(TvCloudPollingPolicy.retryDelay(failures));
+            complete.accept(eventDiscovery && failures >= TvCloudPollingPolicy.MAX_FAILURES
+                    ? idleDelay() : TvCloudPollingPolicy.retryDelay(failures));
         }
     }
 

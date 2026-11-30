@@ -47,6 +47,8 @@ final class PublicCompanionOwner implements AutoCloseable {
     private boolean followUp, activeReference, deliveryPending;
     private TvCloudGate gate = TvCloudGate.UNRESTRICTED;
     private TvCloudPollScheduler.Slot scheduledPoll;
+    private boolean eventDiscovery;
+    private boolean retryDiscovery;
     private String associationDevice, associationGeneration;
     private long associationCheckedAt = -1, associationWake = -1;
     private String qualificationStage = "idle";
@@ -108,16 +110,20 @@ final class PublicCompanionOwner implements AutoCloseable {
         else worker.scheduleWithFixedDelay(this::tick,0,1500,TimeUnit.MILLISECONDS);
     }
     /** Inscrit les cycles Cloud sur le Looper du service et exécute le réseau sur le worker. */
-    void start(TvCloudPollScheduler scheduler) {
+    void start(TvCloudPollScheduler scheduler) { start(scheduler, false); }
+
+    /** Le pilote garde les contrôles en restitution et attend un signal pour la découverte. */
+    void start(TvCloudPollScheduler scheduler, boolean events) {
         if (scheduler == null) { start(); return; }
         if (scheduledPoll != null) return;
         gate = scheduler.gate();
         client.useGate(gate);
-        scheduledPoll = scheduler.register(complete -> {
+        eventDiscovery = events;
+        scheduledPoll = scheduler.registerRequested((requested, complete) -> {
             if (closed) { complete.accept(TvCloudPollingPolicy.IDLE_MS); return; }
             try {
                 worker.execute(() -> {
-                    try { tick(); }
+                    try { tick(!eventDiscovery || requested || followUp || deliveryPending || retryDiscovery); }
                     finally {
                         long delay = coordinatedDelay();
                         main.post(() -> complete.accept(delay));
@@ -129,12 +135,18 @@ final class PublicCompanionOwner implements AutoCloseable {
         });
     }
 
+    /** Déclenche la récupération HTTPS existante après un indice. */
+    void requestDiscovery() { if (scheduledPoll != null) scheduledPoll.requestNow(); }
+
     /** Distingue réception active, code, suivi et repos sans changer la durée des grants. */
     private long coordinatedDelay() {
-        if (failedPolls > 0) return TvCloudPollingPolicy.retryDelay(failedPolls);
+        if (failedPolls > 0 && (!eventDiscovery || failedPolls < TvCloudPollingPolicy.MAX_FAILURES || prepared != null))
+            return TvCloudPollingPolicy.retryDelay(failedPolls);
         if (!code.isEmpty()) return 1_500L;
         if (followUp) return TvCloudPollingPolicy.PROGRESS_MS;
-        return activeReference || deliveryPending ? TvCloudPollingPolicy.ACTIVE_MS : TvCloudPollingPolicy.IDLE_MS;
+        if (activeReference || deliveryPending || (eventDiscovery && prepared != null)) return TvCloudPollingPolicy.ACTIVE_MS;
+        if (eventDiscovery) return TvCloudPollScheduler.WAIT_FOR_EVENT;
+        return TvCloudPollingPolicy.IDLE_MS;
     }
 
     /** Réserve les polls courts au code et à la fin d'une préparation. */
@@ -203,17 +215,21 @@ final class PublicCompanionOwner implements AutoCloseable {
     /** Les deux commandes locales restent accessibles même lorsque les commentaires sont arrêtés. */
     PublicViewerPreferences viewerPreferences(){return viewerPreferences;}
     /** Le banc peut déclencher un poll déterministe en gardant les vrais ports Android. */
-    synchronized void pollOnce() throws Exception {step();}
+    synchronized void pollOnce() throws Exception {step(true);}
 
     /** Exécute un seul cycle réseau ; une panne temporaire ne détruit ni association ni cache. */
-    private synchronized void tick(){
+    private void tick(){ tick(true); }
+
+    /** Traite l’autorité et, sur demande, la découverte. */
+    private synchronized void tick(boolean discover){
         if(closed)return;
         followUp=false;
         deliveryPending=false;
-        try{step();failedPolls=0;}
+        try{step(discover);failedPolls=0;retryDiscovery=false;}
         catch(TvCloudGate.Suspended standby) { /* Admission resumes on the next native wake. */ }
         catch(Exception refused){
             failedPolls=Math.min(scheduledPoll==null?4:TvCloudPollingPolicy.MAX_FAILURES,failedPolls+1);
+            retryDiscovery=eventDiscovery && discover && failedPolls<TvCloudPollingPolicy.MAX_FAILURES;
             String reason=refused.getMessage();
             qualificationTrace("retry stage=" + qualificationStage.split(" ", 2)[0] + " count=" + failedPolls
                     + " exception=" + refused.getClass().getSimpleName()
@@ -269,7 +285,7 @@ final class PublicCompanionOwner implements AutoCloseable {
     }
 
     /** Revalide automatiquement possession et génération avant de traiter les commandes publiques. */
-    private void step() throws Exception {
+    private void step(boolean discover) throws Exception {
         if(closed)return;
         qualificationTrace("identity");
         JSONObject identity=client.identity();
@@ -328,6 +344,7 @@ final class PublicCompanionOwner implements AutoCloseable {
             }
         }
         if(reference!=null)reference.renewed(effectDeadline(reference.prepared.binding));
+        if (!discover) return;
         qualificationTrace("poll-request");
         JSONObject polled=client.json("poll",new JSONObject());
         qualificationTrace("poll-response");

@@ -9,6 +9,10 @@ plugins {
  */
 
 def cloudOrigin = providers.environmentVariable("SCENEVIBE_CLOUD_ORIGIN").orElse("").get()
+def eventDriven002Local = providers.gradleProperty("scenevibeEventDriven002Local").orElse("false").get() == "true"
+if (eventDriven002Local && cloudOrigin) {
+    throw new GradleException("Event Driven 002 local fixture requires empty Cloud origins")
+}
 if (cloudOrigin && !(cloudOrigin ==~ /https:\/\/[^\/:?#]+/)) {
     throw new GradleException("SCENEVIBE_CLOUD_ORIGIN must be an exact HTTPS origin on port 443")
 }
@@ -89,6 +93,7 @@ android {
         buildConfigField "boolean", "PUBLIC_VIEWER_001", "false"
         buildConfigField "boolean", "MEDIA_UNIVERSAL", "false"
         buildConfigField "boolean", "CLOUD_RESOURCE_001B", "${resource001b}"
+        buildConfigField "boolean", "EVENT_DRIVEN_002_LOCAL", "${eventDriven002Local}"
         buildConfigField "String", "PUBLIC_VIEWER_ORIGIN", '""'
         buildConfigField "String", "STUDIO_PRIVATE_ORIGIN", '""'
         manifestPlaceholders = [scenevibeCompanionMuteEnabled: "false"]
@@ -385,6 +390,7 @@ androidComponents {
 dependencies {
     // Public typed metadata adapter only; no Media3 player or new permission.
     implementation "androidx.media:media:1.7.0"
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
     // Public TV notification extensions on Android 12; no hidden framework extras or permissions.
     tvux001Implementation "androidx.core:core:1.13.1"
     tvux002Implementation "androidx.core:core:1.13.1"

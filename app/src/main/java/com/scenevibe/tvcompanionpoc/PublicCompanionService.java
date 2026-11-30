@@ -13,6 +13,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.EnumMap;
+import java.util.Map;
+import org.json.JSONObject;
 
 /**
  * Propriétaire persistant des commandes publiques après fermeture de l'Activity.
@@ -30,6 +33,30 @@ public final class PublicCompanionService extends Service {
     static final String SHOW_STUDIO_PAIRING="com.scenevibe.tvcompanionpoc.SHOW_STUDIO_PAIRING";
     static final String SHOW_PUBLIC_PAIRING="com.scenevibe.tvcompanionpoc.SHOW_PUBLIC_PAIRING";
     private static PublicCompanionOwner ownedFixture;
+    private static PilotFixture eventFixture;
+    private final Map<TvEventChannel.Scope, TvEventChannel> eventChannels = new EnumMap<>(TvEventChannel.Scope.class);
+
+    /** Composition de test en mémoire, jamais distribuée par Intent. */
+    private static final class PilotFixture {
+        final String endpoint;
+        final Map<TvEventChannel.Scope, TvEventChannel.Ticket> tickets;
+
+        /** Lie chaque ticket à une autorité indépendante. */
+        PilotFixture(String endpoint, Map<TvEventChannel.Scope, TvEventChannel.Ticket> tickets) {
+            this.endpoint = endpoint;
+            Map<TvEventChannel.Scope, TvEventChannel.Ticket> copy = new EnumMap<>(TvEventChannel.Scope.class);
+            copy.putAll(tickets);
+            this.tickets = Collections.unmodifiableMap(copy);
+        }
+    }
+
+    /** Active ou retire le mode événementiel dans le seul banc de qualification. */
+    static void useEventFixture(String endpoint, Map<TvEventChannel.Scope, TvEventChannel.Ticket> tickets) {
+        if (!BuildConfig.DEBUG || !BuildConfig.EVENT_DRIVEN_002_LOCAL || !BuildConfig.CLOUD_ORIGIN.isEmpty()
+                || !BuildConfig.PUBLIC_VIEWER_ORIGIN.isEmpty() || !BuildConfig.STUDIO_PRIVATE_ORIGIN.isEmpty())
+            throw new IllegalStateException("EVENT_PILOT_ISOLATED_FIXTURE_ONLY");
+        eventFixture = endpoint == null ? null : new PilotFixture(endpoint, tickets);
+    }
     /** Le banc utilise son seul réseau synthétique ; l'APK signé interdit cette substitution. */
     static void useOwnedFixture(PublicCompanionOwner fixture){
         if(!BuildConfig.DEBUG || !BuildConfig.PUBLIC_AUTONOMOUS_001B || !BuildConfig.CLOUD_ORIGIN.isEmpty())throw new IllegalStateException("OWNED_DEBUG_FIXTURE_ONLY");
@@ -80,7 +107,7 @@ public final class PublicCompanionService extends Service {
 
     /** Installe un seul observateur local et un seul ordonnanceur pour le service. */
     private void startPowerMonitoring() {
-        if (!BuildConfig.CLOUD_RESOURCE_001B || polling != null) return;
+        if (polling != null || !(BuildConfig.CLOUD_RESOURCE_001B || BuildConfig.DEBUG && BuildConfig.EVENT_DRIVEN_002_LOCAL)) return;
         Handler main = new Handler(Looper.getMainLooper());
         polling = new TvCloudPollScheduler(new TvCloudPollScheduler.Loop() {
             /** L'horloge monotone reste cohérente après veille. */
@@ -90,7 +117,26 @@ public final class PublicCompanionService extends Service {
             /** Retire une échéance sans affecter les autres tâches du service. */
             @Override public void remove(Runnable task) { main.removeCallbacks(task); }
         });
-        power = new TvCloudPowerMonitor(this, main, polling::setStandby);
+        power = new TvCloudPowerMonitor(this, main, standby -> {
+            polling.setStandby(standby);
+            for (TvEventChannel channel : eventChannels.values()) channel.powerChanged(standby);
+        });
+    }
+
+    /** Crée une connexion seulement pour une identité synthétique inscrite au banc. */
+    private boolean attachEventChannel(TvEventChannel.Scope scope, TvFirst008State identity, Runnable discover) {
+        if (polling == null || eventFixture == null || eventChannels.containsKey(scope)) return eventChannels.containsKey(scope);
+        TvEventChannel.Ticket ticket = eventFixture.tickets.get(scope);
+        if (ticket == null) return false;
+        TvEventChannel channel = new TvEventChannel(new Handler(Looper.getMainLooper()), polling.gate(), eventFixture.endpoint, ticket,
+                () -> {
+                    JSONObject currentIdentity = identity.read("identity");
+                    return currentIdentity != null && ticket.deviceId.equals(currentIdentity.optString("deviceId"))
+                            && ticket.generation.equals(currentIdentity.optString("generation"));
+                }, discover);
+        eventChannels.put(scope, channel);
+        channel.powerChanged(!polling.gate().permitsNetwork());
+        return true;
     }
 
     /** Démarre les transports présents et n'ouvre un code public que sur demande explicite. */
@@ -105,7 +151,8 @@ public final class PublicCompanionService extends Service {
         try{
             if(historical==null && hasHistoricalIdentity(this)){
                 historical=PublicCompanionOwner.historical(this);
-                historical.start(polling);
+                historical.start(polling, attachEventChannel(TvEventChannel.Scope.HISTORICAL,
+                        new TvFirst008State(this), historical::requestDiscovery));
             }
         }catch(RuntimeException refused){
             failure="Réception historique indisponible.";
@@ -114,7 +161,8 @@ public final class PublicCompanionService extends Service {
             if(owner==null && (!BuildConfig.PUBLIC_HISTORICAL_VIEWER_001C || pair || ownedFixture!=null
                     || PublicCompanionOwner.identityState(this).read("identity")!=null)){
                 owner=ownedFixture!=null?ownedFixture:new PublicCompanionOwner(this);
-                owner.start(polling);
+                owner.start(polling, attachEventChannel(TvEventChannel.Scope.VIEWER,
+                        PublicCompanionOwner.identityState(this), owner::requestDiscovery));
             }
         }catch(RuntimeException refused){
             failure="Catalogue public non configuré dans cet environnement.";
@@ -122,7 +170,9 @@ public final class PublicCompanionService extends Service {
         try {
             if(studio==null && !BuildConfig.STUDIO_PRIVATE_ORIGIN.isEmpty()
                     && (intent!=null && SHOW_STUDIO_PAIRING.equals(intent.getAction()) || StudioPrivateReceiver.hasIdentity(this))) {
-                studio=new StudioPrivateReceiver(this,polling);
+                boolean eventStudio = attachEventChannel(TvEventChannel.Scope.STUDIO, TvFirst008State.studioQ2(this),
+                        () -> { if (studio != null) studio.requestDiscovery(); });
+                studio=new StudioPrivateReceiver(this,polling,eventStudio);
             }
         } catch(RuntimeException refused){android.util.Log.i("SceneVibePublic","STUDIO_Q2_RECEIVER_UNAVAILABLE");}
         current=owner!=null?owner:historical;
@@ -134,5 +184,5 @@ public final class PublicCompanionService extends Service {
     /** Aucun client externe ne peut se lier au service ou récupérer son credential. */
     @Override public IBinder onBind(Intent intent){return null;}
     /** Ferme le worker avant de retirer le propriétaire observable. */
-    @Override public void onDestroy(){if(polling!=null)polling.close();if(power!=null)power.close();if(owner!=null)owner.close();if(historical!=null)historical.close();if(studio!=null){studio.close();studio=null;}if(current==owner || current==historical){current=null;libraryOwners=Collections.emptyList();}super.onDestroy();}
+    @Override public void onDestroy(){for (TvEventChannel channel : eventChannels.values()) channel.close();eventChannels.clear();if(polling!=null)polling.close();if(power!=null)power.close();if(owner!=null)owner.close();if(historical!=null)historical.close();if(studio!=null){studio.close();studio=null;}if(current==owner || current==historical){current=null;libraryOwners=Collections.emptyList();}super.onDestroy();}
 }

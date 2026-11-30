@@ -122,6 +122,49 @@ public final class TvCloudPollSchedulerTest {
         }
     }
 
+    /** Un cycle à la demande reste garé pendant un jour et reprend à chaque signal utile. */
+    @Test public void eventReceiverParksAndCoalescesSignals() {
+        Clock clock = new Clock();
+        AtomicInteger requests = new AtomicInteger();
+        try (TvCloudPollScheduler schedule = new TvCloudPollScheduler(clock)) {
+            TvCloudPollScheduler.Slot slot = schedule.registerRequested((requested, done) -> {
+                assertTrue(requested);
+                requests.incrementAndGet();
+                done.accept(TvCloudPollScheduler.WAIT_FOR_EVENT);
+            });
+            clock.advance(86_400_000L);
+            assertEquals(1, requests.get());
+            slot.requestNow();
+            slot.requestNow();
+            clock.advance(0);
+            assertEquals(2, requests.get());
+            schedule.setStandby(true);
+            slot.requestNow();
+            clock.advance(86_400_000L);
+            assertEquals(2, requests.get());
+            schedule.setStandby(false);
+            clock.advance(0);
+            assertEquals(3, requests.get());
+        }
+    }
+
+    /** Les échéances de sécurité ne sont pas des demandes de nouvelles commandes. */
+    @Test public void eventReceiverKeepsTimedAuthorizationSeparate() {
+        Clock clock = new Clock();
+        AtomicInteger discovery = new AtomicInteger();
+        AtomicInteger validation = new AtomicInteger();
+        try (TvCloudPollScheduler schedule = new TvCloudPollScheduler(clock)) {
+            schedule.registerRequested((requested, done) -> {
+                if (requested) discovery.incrementAndGet();
+                else validation.incrementAndGet();
+                done.accept(TvCloudPollingPolicy.ACTIVE_MS);
+            });
+            clock.advance(60_000L);
+            assertEquals(1, discovery.get());
+            assertEquals(6, validation.get());
+        }
+    }
+
     /** Guards the exact energy and backoff thresholds independently of Android OEM behavior. */
     @Test public void standbyAndBackoffRequireAllSignals() {
         assertTrue(TvCloudPowerPolicy.confirmedStandby(false, TvCloudPowerPolicy.DisplayPower.INACTIVE, false));
