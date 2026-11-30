@@ -1,0 +1,72 @@
+name: SceneVibe 004 Android TV local acquisition
+
+# Émulateur jetable, sources publiques de test, runner standard et aucune clé M5.
+on:
+  push:
+    branches: [work/scenevibe-event-driven-architecture-004]
+    paths: ['qualification/event-driven004/native.authorize']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: event-driven-004-native-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  acquisition:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion' && github.ref == 'refs/heads/work/scenevibe-event-driven-architecture-004'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      SCENEVIBE_CLOUD_ORIGIN: ''
+      SCENEVIBE_PUBLIC_VIEWER_ORIGIN: ''
+      SCENEVIBE_EVENT_004_GATEWAY: ''
+      ORG_GRADLE_PROJECT_scenevibeRealTrack001: 'true'
+      ORG_GRADLE_PROJECT_scenevibeCompanionMute002: 'true'
+      ORG_GRADLE_PROJECT_scenevibeAutonomousHosted001d: 'true'
+      ORG_GRADLE_PROJECT_scenevibePublicViewer001: 'true'
+      ORG_GRADLE_PROJECT_scenevibePublicAcquisition003: 'true'
+      ORG_GRADLE_PROJECT_scenevibeHistoricalMediaQualification: 'true'
+      ORG_GRADLE_PROJECT_scenevibeTvUx002NativeQualification: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Compile local media and instrumentation APKs
+        run: gradle --no-daemon --max-workers=2 assembleTvux002 assembleTvux002AndroidTest
+      - name: Enable local Android TV acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Acquire, render, force-stop and reboot offline
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 31
+          target: android-tv
+          profile: tv_1080p
+          arch: x86
+          disk-size: 2048M
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 2048 -cores 2
+          script: bash qualification/event-driven004/run-native.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: scenevibe-004-native-${{ github.run_id }}
+          path: qualification/event-driven004/results/
+          if-no-files-found: ignore
+          retention-days: 3
