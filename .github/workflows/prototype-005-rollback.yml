@@ -10,6 +10,7 @@ on:
       - app/src/main/java/com/scenevibe/tvcompanionpoc/installation/AndroidInstallationBackend.java
       - app/src/main/java/com/scenevibe/tvcompanionpoc/MultimediaCacheDomain.java
       - app/src/main/java/com/scenevibe/tvcompanionpoc/TvEventGateway004.java
+      - app/src/test/java/com/scenevibe/tvcompanionpoc/TvEventTicketReuseTest.java
 permissions:
   contents: read
 jobs:

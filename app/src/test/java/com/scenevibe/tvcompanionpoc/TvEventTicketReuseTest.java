@@ -16,7 +16,8 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
 public final class TvEventTicketReuseTest {
-    private static final String ORIGIN = "https://scenevibe-operator-disposable-fixture-archc-ode.vercel.app";
+    private static final String LEGACY_ORIGIN = "https://scenevibe-operator-disposable-fixture-archc-ode.vercel.app";
+    private static final String ORIGIN = BuildConfig.PROTOTYPE_005 ? BuildConfig.EVENT_004_GATEWAY : LEGACY_ORIGIN;
     private static final TvEventChannel.Scope VIEWER = TvEventChannel.Scope.VIEWER;
     private final SecretStore.InMemorySecretStore secrets = new SecretStore.InMemorySecretStore();
     private final TvFirst008State state = new TvFirst008State(RuntimeEnvironment.getApplication()
@@ -45,6 +46,13 @@ public final class TvEventTicketReuseTest {
             var failure = assertThrows(IllegalStateException.class, () -> gateway.ticket(VIEWER, state, identity, false));
             assertEquals("EVENT_004_ASSOCIATION_EXPIRED", failure.getMessage());
         }
+    }
+
+    /** Refuse une origine de l’autre profil avant de charger une preuve d’association. */
+    @Test public void rejectsAnOriginOutsideTheCompiledProfile() {
+        String other = BuildConfig.PROTOTYPE_005 ? LEGACY_ORIGIN
+                : "https://scenevibe-operator-disposable-git-other-archc-ode.vercel.app";
+        assertThrows(IllegalArgumentException.class, () -> new TvEventGateway004(other, TvCloudGate.UNRESTRICTED, secrets));
     }
 
     /** Conserve une génération persistée sous la forme réellement utilisée par v43. */
