@@ -38,7 +38,7 @@ jobs:
             (.cloudCommit | test("^[a-f0-9]{40}$")) and
             .androidCommit == $candidate and
             (.deploymentId | test("^dpl_[A-Za-z0-9]+$")) and
-            (.gateway | test("^https://scenevibe-operator-disposable-git-[a-z0-9-]+-archc-ode\\.vercel\\.app$")) and
+            .gateway == "https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app" and
             ((.checks | keys | sort) == ([
               "pc", "smartphone", "qr", "studio", "private", "privateDenied", "wake", "groupedOpen", "inbox24h",
               "manualSelection", "androidReceipt", "offlinePlayback", "unifiedAssociation", "v43Cache",
@@ -46,8 +46,13 @@ jobs:
             ] | sort)) and
             (.checks | all(.[]; .result == "PASS" and (.evidence | type == "string" and startswith("https://github.com/pierre22400/"))))
           ' "$proof" > /dev/null
+          gateway="$(jq -er .gateway "$proof")"
+          cloud="$(jq -er .cloudCommit "$proof")"
+          curl --silent --show-error --fail --max-time 25 --proto '=https' \
+            "$gateway/api/qualification/autonomous/studio-build" |
+            jq -e --arg cloud "$cloud" '.scope == "PROTOTYPE_005_PREVIEW" and .commit == $cloud' > /dev/null
           printf 'candidate=%s\n' "$candidate" >> "$GITHUB_OUTPUT"
-          printf 'gateway=%s\n' "$(jq -er .gateway "$proof")" >> "$GITHUB_OUTPUT"
+          printf 'gateway=%s\n' "$gateway" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: candidate
