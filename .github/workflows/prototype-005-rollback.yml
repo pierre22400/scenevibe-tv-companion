@@ -43,9 +43,8 @@ jobs:
           cp "$out" "$RUNNER_TEMP/sv005-rollback/v43.apk"
           cp app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk "$RUNNER_TEMP/sv005-rollback/tests.apk"
           SCENEVIBE_EVENT_004_GATEWAY=https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app gradle --no-daemon --max-workers=2 "${common[@]}" \
-              -PscenevibePublicAcquisition003=true -PscenevibePrototype005=true assembleTvux002 assembleTvux002AndroidTest testTvux002UnitTest
+              -PscenevibePublicAcquisition003=true -PscenevibePrototype005=true assembleTvux002 testTvux002UnitTest
           cp "$out" "$RUNNER_TEMP/sv005-rollback/v44.apk"
-          cp app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk "$RUNNER_TEMP/sv005-rollback/tests-v44.apk"
           gradle --no-daemon --max-workers=2 "${common[@]}" -PscenevibePrototype005Rollback=true assembleTvux002
           cp "$out" "$RUNNER_TEMP/sv005-rollback/v45.apk"
       - name: Enable the isolated AVD hardware acceleration
