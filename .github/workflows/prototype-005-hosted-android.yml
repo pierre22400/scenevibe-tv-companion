@@ -6,6 +6,7 @@ on:
     paths:
       - qualification/prototype005/hosted-handoff-public.pem
       - qualification/prototype005/run-hosted.sh
+      - app/src/main/java/com/scenevibe/tvcompanionpoc/TvEventGateway004.java
       - app/src/androidTest/java/com/scenevibe/tvcompanionpoc/Prototype005HostedAndroidTest.java
       - .github/workflows/prototype-005-hosted-android.yml
 permissions:

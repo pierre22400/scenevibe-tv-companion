@@ -21,6 +21,8 @@ import org.json.JSONObject;
  * ses preuves qu'à l'origine SceneVibe dédiée. Le broker ne reçoit qu'un ticket.
  */
 final class TvEventGateway004 implements AutoCloseable {
+    private static final String PROTOTYPE_005_PREVIEW =
+            "https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app";
     static final String BROKER = "wss://snowy-darkness-cc96.pierredenisfr.workers.dev/listen";
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final int RESPONSE_LIMIT = 1_048_576;
@@ -51,7 +53,9 @@ final class TvEventGateway004 implements AutoCloseable {
 
     /** Limite les credentials persistés au seul Preview désigné. */
     TvEventGateway004(String origin, TvCloudGate gate, SecretStore ticketStore) {
-        if (!origin.matches("https://scenevibe-operator-disposable-[a-z0-9]+-archc-ode\\.vercel\\.app"))
+        if (BuildConfig.PROTOTYPE_005
+                ? !BuildConfig.EVENT_004_GATEWAY.equals(origin) || !PROTOTYPE_005_PREVIEW.equals(origin)
+                : !origin.matches("https://scenevibe-operator-disposable-[a-z0-9]+-archc-ode\\.vercel\\.app"))
             throw new IllegalArgumentException("SCENEVIBE_004_GATEWAY");
         this.origin = origin;
         this.gate = gate;

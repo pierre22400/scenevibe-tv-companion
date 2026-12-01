@@ -70,7 +70,7 @@ if (mediaUniversal && !studioPrivateQ2) {
 }
 def studioPrivateOrigin = prototype005 ? event004Gateway : "https://scenevibe-product-consolidation001q2-studi-git-5fd51d-archc-ode.vercel.app"
 if (prototype005 && (!manualInbox004c || !studioPrivateQ2 || !publicViewer001 ||
-        !(event004Gateway ==~ /https:\/\/scenevibe-operator-disposable-git-[a-z0-9-]+-archc-ode\.vercel\.app/))) {
+        event004Gateway != "https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app")) {
     throw new GradleException("SceneVibe 005 requires the full Companion profile and stable branch Preview")
 }
 if (studioPrivateQ2 && (!historicalViewer001c || productConsolidationQ2 || !companionMute002 ||
