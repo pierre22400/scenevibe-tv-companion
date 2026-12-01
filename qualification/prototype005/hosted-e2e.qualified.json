@@ -2,7 +2,7 @@
   "projectId": "prj_YHwNQRpk4mQF7AyO6hOaok7VXdZj",
   "neonBranch": "br-polished-sound-bahrpcri",
   "cloudCommit": "21799ac15b575165c7a8b8a55b40b431454fb523",
-  "androidCommit": "c513f66f59d0494283878cfba0cfb91520611535",
+  "androidCommit": "51bd1a7ae1b06ac05dce14310ee3b82f2729217c",
   "deploymentId": "dpl_Bgn4X8CgCuf9eReyJEzejaBfu7TD",
   "gateway": "https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app",
   "checks": {
@@ -84,7 +84,7 @@
     "rollback": "Trois mises à jour en place avec la clé de test de l’émulateur.",
     "sony": "Recette Sony à effectuer manuellement après le GO d’installation.",
     "offlinePlayback": "Redémarrage Android TV hors ligne après acquisition publique authentique. Un TXT et un AUDIO restitués, zéro octet transmis par l’UID SceneVibe.",
-    "androidCandidate": "Le parent de livraison ajoute uniquement le second banc de repli. Les fichiers de l’application Android sont identiques au commit hébergé qualifié."
+    "androidCandidate": "Le parent de livraison ajoute uniquement des réglages des bancs GitHub Actions et les fichiers de preuve. Les sources et le manifeste Android sont identiques au commit hébergé qualifié."
   },
   "verdict": "PASS",
   "testedAndroidCommit": "d8e97b2e2f04372eadcca58d05b82e6e88c4596d"
