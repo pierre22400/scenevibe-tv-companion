@@ -3,7 +3,11 @@ name: SceneVibe 005 hosted Android qualification
 on:
   push:
     branches: [work/scenevibe-prototype-consolidation-005]
-    paths: [qualification/prototype005/hosted-handoff-public.pem]
+    paths:
+      - qualification/prototype005/hosted-handoff-public.pem
+      - qualification/prototype005/run-hosted.sh
+      - app/src/androidTest/java/com/scenevibe/tvcompanionpoc/Prototype005HostedAndroidTest.java
+      - .github/workflows/prototype-005-hosted-android.yml
 permissions:
   contents: read
 jobs:

@@ -55,7 +55,8 @@ public final class Prototype005HostedAndroidTest {
     /** Livre au seul script de l'émulateur le code court que l'interface affiche. */
     private void writeCode(String kind, String code) throws Exception {
         assertTrue("Format du code d'association", code.matches("[0-9]{6}"));
-        Files.writeString(target.getFilesDir().toPath().resolve("sv005-" + kind + "-code"), code);
+        Files.write(target.getFilesDir().toPath().resolve("sv005-" + kind + "-code"),
+                code.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
     }
 
     /** Associe la vraie installation Android via l'interface Studio authentifiée. */

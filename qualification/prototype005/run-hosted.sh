@@ -57,7 +57,7 @@ case "$1" in
     adb install app/build/outputs/apk/tvux002/app-tvux002.apk
     adb install app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk
     adb shell appops set "$app" SYSTEM_ALERT_WINDOW allow
-    adb shell cmd notification allow_listener "$app/.TvNotificationListener"
+    adb shell cmd notification allow_listener "$app/.MediaSessionAccessService"
     ( native_test studioAssociation studio ) </dev/null >/dev/null 2>&1 &
     seal_code studio
     ;;
