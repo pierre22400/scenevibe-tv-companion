@@ -25,6 +25,14 @@ final class TvFirst008State {
     }
     /** Open the separate Q2 association without migrating a historical credential. */
     static TvFirst008State studioQ2(Context context) {
+        if (BuildConfig.PROTOTYPE_005) {
+            return new TvFirst008State(context.getSharedPreferences("prototype005_tv_identity", Context.MODE_PRIVATE),
+                    new SecretStore.AndroidKeyStoreSecretStore(context), "tvq2d005_", "prototype005.");
+        }
+        return legacyStudioQ2(context);
+    }
+    /** Préserve la possession Q2 historique dans son stockage d'origine. */
+    static TvFirst008State legacyStudioQ2(Context context) {
         return new TvFirst008State(context.getSharedPreferences("studio_q2_tv_identity", Context.MODE_PRIVATE),
                 new SecretStore.AndroidKeyStoreSecretStore(context), "tvq2d_", "studioq2.");
     }

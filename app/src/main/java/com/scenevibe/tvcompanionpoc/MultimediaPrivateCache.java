@@ -69,6 +69,11 @@ final class MultimediaPrivateCache {
         this(root,store,decoder,MultimediaPrivateCache::writeFile,new MultimediaCacheDomain(context,false));
     }
 
+    /** Garde les mêmes contrôles et la même transaction dans le domaine privé 005. */
+    MultimediaPrivateCache(Context context,File root,InstallationStore store,StudioMultimediaPackage.Decoder decoder,boolean pilot) throws Exception {
+        this(root,store,decoder,MultimediaPrivateCache::writeFile,new MultimediaCacheDomain(context,false,null,pilot));
+    }
+
     /** Conserve le même stockage et son éventuelle coordination de domaine. */
     private MultimediaPrivateCache(File privateRoot,InstallationStore store,StudioMultimediaPackage.Decoder decoder,MultimediaCacheDirectories.Writer writer,MultimediaCacheDomain domain) throws Exception {
         this.domain=domain;

@@ -75,6 +75,9 @@ public final class TvFirst008Source implements TvAccountSource {
         return new TvFirst008Source(context,TvFirst008State.studioQ2(context),new TvFirst008Http(origin),
                 origin,Executors.newSingleThreadExecutor());
     }
+
+    /** Le seul Studio consolidé écrit dans le domaine privé 005. */
+    boolean usesPrototype005Cache() { return BuildConfig.PROTOTYPE_005 && studioQ2; }
     /** Bind real state/cache and an injectable HTTP boundary for local software qualification. */
     TvFirst008Source(Context context, TvFirst008State state, TvFirst008HttpPort http, String origin, ExecutorService worker) {
         this.context = context.getApplicationContext(); this.state = state; this.http = http; this.worker = worker;
@@ -471,7 +474,8 @@ public final class TvFirst008Source implements TvAccountSource {
                 pending.put("userCode", response.getString("userCode")).put("expiresAt", response.getString("expiresAt"));
                 state.write("challenge", pending); stage = AccountStage.CODE;
                 verification = address + "\nCode : " + response.getString("userCode");
-                message = recovery ? "Sur le site, choisis la TV existante de ton compte et confirme sa récupération. Rien n’est réattribué automatiquement."
+                message = usesPrototype005Cache() ? "Dans SceneVibe Studio, connecte-toi et saisis ce code pour associer la TV."
+                        : recovery ? "Sur le site, choisis la TV existante de ton compte et confirme sa récupération. Rien n’est réattribué automatiquement."
                         : "Sur le site, crée ton compte ou connecte-toi, puis confirme l’association et les autorisations de cache pour 7 jours.";
                 pollDeadline = expires + 120_000L; polls = 0;
             }

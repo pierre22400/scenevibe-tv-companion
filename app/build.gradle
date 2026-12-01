@@ -12,6 +12,8 @@ def cloudOrigin = providers.environmentVariable("SCENEVIBE_CLOUD_ORIGIN").orElse
 def publicAcquisition003 = providers.gradleProperty("scenevibePublicAcquisition003").orElse("false").get() == "true"
 def event004Gateway = providers.environmentVariable("SCENEVIBE_EVENT_004_GATEWAY").orElse("").get()
 def manualInbox004c = providers.gradleProperty("scenevibeManualInbox004c").orElse(event004Gateway ? "true" : "false").get() == "true"
+// Le pilote 005 utilise l'alias stable de la Preview pour les deux parcours réseau.
+def prototype005 = providers.gradleProperty("scenevibePrototype005").orElse("false").get() == "true"
 if (manualInbox004c && !event004Gateway) throw new GradleException("SceneVibe 004-C requires the dedicated qualification gateway")
 def eventDriven002Local = providers.gradleProperty("scenevibeEventDriven002Local").orElse("false").get() == "true"
 if (eventDriven002Local && cloudOrigin) {
@@ -34,7 +36,7 @@ def historicalViewer001c = providers.gradleProperty("scenevibeHistoricalViewer00
 if (historicalViewer001c && (!publicViewer001 || !cloudOrigin)) {
     throw new GradleException("Historical Viewer requires the public receiver and the existing historical HTTPS origin")
 }
-def publicViewerOrigin = providers.environmentVariable("SCENEVIBE_PUBLIC_VIEWER_ORIGIN").orElse("").get()
+def publicViewerOrigin = prototype005 ? event004Gateway : providers.environmentVariable("SCENEVIBE_PUBLIC_VIEWER_ORIGIN").orElse("").get()
 def productConsolidationQ2 = providers.gradleProperty("scenevibeProductConsolidation001q2").orElse("false").get() == "true"
 def qualifiedViewerOrigin = productConsolidationQ2
         ? "https://scenevibe-product-consolidation001q2-viewe-git-6ef46d-archc-ode.vercel.app"
@@ -42,7 +44,7 @@ def qualifiedViewerOrigin = productConsolidationQ2
 if (productConsolidationQ2 && (!publicViewer001 || historicalViewer001c || publicViewerOrigin != qualifiedViewerOrigin || cloudOrigin != qualifiedViewerOrigin)) {
     throw new GradleException("001-Q2 requires both origins to match the isolated Viewer")
 }
-if (publicViewer001 && (!companionMute002 || (publicViewerOrigin && publicViewerOrigin != qualifiedViewerOrigin))) {
+if (publicViewer001 && (!companionMute002 || (!prototype005 && publicViewerOrigin && publicViewerOrigin != qualifiedViewerOrigin))) {
     throw new GradleException("Public Viewer candidate requires MUTE 002 and its exact qualification origin")
 }
 def studioPrivateQ2 = providers.gradleProperty("scenevibeStudioPrivateQ2").orElse("false").get() == "true"
@@ -52,7 +54,7 @@ def browserPairing024 = providers.gradleProperty("scenevibeBrowserPairing024").o
 // The recovery profile is additive to the previously qualified v42 profile.
 def resource001b = providers.gradleProperty("scenevibeCloudResource001b").orElse("false").get() == "true"
 if (resource001b && !browserPairing024) throw new GradleException("Resource qualification requires the v42 profile")
-if (event004Gateway && (!resource001b || !publicAcquisition003 ||
+if (event004Gateway && (!resource001b || !publicAcquisition003 || !prototype005 &&
         !(event004Gateway ==~ /https:\/\/scenevibe-operator-disposable-[a-z0-9]+-archc-ode\.vercel\.app/))) {
     throw new GradleException("Event 004 requires the v43 profile, local acquisitions and a dedicated HTTPS preview")
 }
@@ -60,9 +62,14 @@ if (browserPairing024 && !mediaUniversal) throw new GradleException("The v42 can
 if (mediaUniversal && !studioPrivateQ2) {
     throw new GradleException("The v41 candidate requires the v40 Studio and Viewer origins")
 }
-def studioPrivateOrigin = "https://scenevibe-product-consolidation001q2-studi-git-5fd51d-archc-ode.vercel.app"
+def studioPrivateOrigin = prototype005 ? event004Gateway : "https://scenevibe-product-consolidation001q2-studi-git-5fd51d-archc-ode.vercel.app"
+if (prototype005 && (!manualInbox004c || !studioPrivateQ2 || !publicViewer001 ||
+        !(event004Gateway ==~ /https:\/\/scenevibe-operator-disposable-git-[a-z0-9-]+-archc-ode\.vercel\.app/))) {
+    throw new GradleException("SceneVibe 005 requires the full Companion profile and stable branch Preview")
+}
 if (studioPrivateQ2 && (!historicalViewer001c || productConsolidationQ2 || !companionMute002 ||
-        cloudOrigin != "https://scenevibe-autonomous001d-qual-preview.vercel.app" || publicViewerOrigin != qualifiedViewerOrigin)) {
+        cloudOrigin != "https://scenevibe-autonomous001d-qual-preview.vercel.app" ||
+        (!prototype005 && publicViewerOrigin != qualifiedViewerOrigin))) {
     throw new GradleException("Q2-D extends the exact historical private and public origins")
 }
 if (companionMute002 && (!hostedAutonomous001d || !realTrack001)) {
@@ -105,6 +112,7 @@ android {
         buildConfigField "boolean", "PUBLIC_ACQUISITION_003", "${publicAcquisition003}"
         buildConfigField "String", "EVENT_004_GATEWAY", '"'+event004Gateway+'"'
         buildConfigField "boolean", "MANUAL_INBOX_004C", "${manualInbox004c}"
+        buildConfigField "boolean", "PROTOTYPE_005", "${prototype005}"
         buildConfigField "String", "PUBLIC_VIEWER_ORIGIN", '""'
         buildConfigField "String", "STUDIO_PRIVATE_ORIGIN", '""'
         manifestPlaceholders = [scenevibeCompanionMuteEnabled: "false",

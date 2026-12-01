@@ -22,9 +22,16 @@ final class MultimediaAndroidBridge {
     MultimediaAndroidBridge(Context context,TvFirst008Source source,MultimediaCloudClient.Port port) throws Exception {
         this.source=source;session=source.multimediaSession();
         client=new MultimediaCloudClient(session,port);
-        String generation=TvFirst008Wire.uuid(session.generation()).replace("-","");
-        InstallationStore store=new InstallationStore(new AndroidInstallationBackend(context,"multimedia003d_cache_"+generation));
-        cache=new MultimediaPrivateCache(context,new File(context.getFilesDir(),"multimedia003d/"+generation),store,new AndroidStudioAudioInspector(context));
+        cache=cache(context,session.generation(),source.usesPrototype005Cache());
+    }
+
+    /** Ouvre un cache de génération sans partager son pointeur avec la v43. */
+    private static MultimediaPrivateCache cache(Context context,String generation,boolean pilot) throws Exception {
+        String generationKey=TvFirst008Wire.uuid(generation).replace("-","");
+        String domain=pilot?"multimedia005":"multimedia003d";
+        InstallationStore store=new InstallationStore(new AndroidInstallationBackend(context,domain+"_cache_"+generationKey));
+        return new MultimediaPrivateCache(context,new File(context.getFilesDir(),domain+"/"+generationKey),store,
+                new AndroidStudioAudioInspector(context),pilot);
     }
     /** Complete the actual private transfer, then offer the verified calendar without admitting MEDIA. */
     MultimediaPrivateCache.Prepared prepare(String publicationId,StudioMultimediaRuntime runtime) throws Exception {
@@ -60,10 +67,7 @@ final class MultimediaAndroidBridge {
 
     /** Reopen private data after restart without a credential, HTTP request or playback admission. */
     static MultimediaPrivateCache.Prepared restoreCache(Context context,TvFirst008Source source) throws Exception {
-        String generation=source.multimediaCachedGeneration().replace("-","");
-        InstallationStore store=new InstallationStore(new AndroidInstallationBackend(context,"multimedia003d_cache_"+generation));
-        return new MultimediaPrivateCache(context,new File(context.getFilesDir(),"multimedia003d/"+generation),store,
-                new AndroidStudioAudioInspector(context)).read();
+        return cache(context,source.multimediaCachedGeneration(),source.usesPrototype005Cache()).read();
     }
     /** Restore verified inert bytes after restart; no credential, receipt or admission is restored. */
     MultimediaPrivateCache.Prepared restore(StudioMultimediaRuntime runtime) throws Exception {
@@ -71,9 +75,7 @@ final class MultimediaAndroidBridge {
     }
     /** Restore the known generation offline without constructing an authenticated client or extending consent. */
     static MultimediaPrivateCache.Prepared restoreInert(Context context,TvFirst008Source source,StudioMultimediaRuntime runtime) throws Exception {
-        String generation=source.multimediaCachedGeneration().replace("-","");
-        InstallationStore store=new InstallationStore(new AndroidInstallationBackend(context,"multimedia003d_cache_"+generation));
-        MultimediaPrivateCache cache=new MultimediaPrivateCache(context,new File(context.getFilesDir(),"multimedia003d/"+generation),store,new AndroidStudioAudioInspector(context));
-        MultimediaPrivateCache.Prepared prepared=cache.read();if(prepared!=null)runtime.prepareFromVerifiedCloudCache(prepared);return prepared;
+        MultimediaPrivateCache.Prepared prepared=restoreCache(context,source);
+        if(prepared!=null)runtime.prepareFromVerifiedCloudCache(prepared);return prepared;
     }
 }

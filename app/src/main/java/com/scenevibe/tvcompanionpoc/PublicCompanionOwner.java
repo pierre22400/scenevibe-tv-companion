@@ -79,8 +79,25 @@ final class PublicCompanionOwner implements AutoCloseable {
     }
     /** Le démarrage et le service utilisent le même espace public de possession chiffrée. */
     static TvFirst008State identityState(Context context) {
+        return BuildConfig.PROTOTYPE_005 ? TvFirst008State.studioQ2(context) : legacyIdentityState(context);
+    }
+
+    /** Relit les préférences publiques v43 pour conserver ses preuves de cache locales. */
+    private static TvFirst008State legacyIdentityState(Context context) {
         return new TvFirst008State(context.getSharedPreferences("public001b_identity",0),
                 new SecretStore.AndroidKeyStoreSecretStore(context));
+    }
+
+    /** Retient uniquement les générations déjà associées avant le pilote, sans ouvrir de secret. */
+    static boolean retainLegacyGeneration(Context context, String generation) {
+        try {
+            JSONObject legacyViewer = legacyIdentityState(context).read("identity");
+            JSONObject legacyHistorical = new TvFirst008State(context).read("identity");
+            return (legacyViewer != null && generation.equals(legacyViewer.optString("generation")))
+                    || (legacyHistorical != null && generation.equals(legacyHistorical.optString("generation")));
+        } catch (SecretStore.Unavailable uncertain) {
+            return true;
+        }
     }
     /** La qualification native remplace seulement le port HTTP par un serveur de fixture. */
     PublicCompanionOwner(Context context,TvFirst008State state,PublicCloudClient.Transport transport){
@@ -134,7 +151,8 @@ final class PublicCompanionOwner implements AutoCloseable {
             if (generation==null) return;
             source=new PublicMultimediaCache(context,generation,acquisition);
             ready=source.read();
-            legacyPreferences=commandMetadata.read("publicPreferences");
+            legacyPreferences=(BuildConfig.PROTOTYPE_005 && !historical ? legacyIdentityState(context) : commandMetadata)
+                    .read("publicPreferences");
             if (ready==null || !PublicLocalAcquisition.legacyMatches(legacyPreferences,ready.binding)) return;
             acquisition.confirm(ready,historical,true);
         } else {
@@ -295,8 +313,9 @@ final class PublicCompanionOwner implements AutoCloseable {
     }
     /** Indique à l’écran si la TV peut autoriser un autre navigateur, sans consulter le réseau. */
     boolean canAddBrowser(){
-        return BuildConfig.PUBLIC_VIEWER_001 && !historical && !closed && !revoked && grantDeadline>SystemClock.elapsedRealtime()
-                && gate.permitsNetwork() && code.isEmpty();
+        if (!BuildConfig.PUBLIC_VIEWER_001 || historical || closed || !gate.permitsNetwork() || !code.isEmpty()) return false;
+        if (BuildConfig.PROTOTYPE_005) return state.read("identity") != null;
+        return !revoked && grantDeadline>SystemClock.elapsedRealtime();
     }
     /** Lance un challenge explicite sur le worker propriétaire, en gardant la réception active. */
     void requestBrowserPairing(){
@@ -434,7 +453,7 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(identity==null){
             if (acquisition==null) cachedEntry=null;
             pendingEntry=null;publishLibrary();
-            if(!historical && (acquisition==null || pairingRequested))pairing();
+            if(!historical && !BuildConfig.PROTOTYPE_005 && (acquisition==null || pairingRequested))pairing();
             else if (historical) {revoked=true;status="Association historique indisponible.";}
             else status="Télévision non associée.";
             return;

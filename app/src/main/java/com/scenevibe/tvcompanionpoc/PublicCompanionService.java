@@ -179,7 +179,7 @@ public final class PublicCompanionService extends Service {
 
     /** Expose le repli local séparé des réglages d'association ou de cache. */
     static boolean eventChannelEnabled(android.content.Context context) {
-        return !BuildConfig.EVENT_004_GATEWAY.isEmpty()
+        return !BuildConfig.MANUAL_INBOX_004C && !BuildConfig.EVENT_004_GATEWAY.isEmpty()
                 && context.getSharedPreferences("scenevibe_event_004", 0).getBoolean("enabled", true);
     }
 
@@ -368,7 +368,8 @@ public final class PublicCompanionService extends Service {
         }
         Map<TvEventChannel.Scope, TvFirst008State> sources = new EnumMap<>(TvEventChannel.Scope.class);
         if (owner != null) sources.put(TvEventChannel.Scope.VIEWER, PublicCompanionOwner.identityState(this));
-        if (historical != null) sources.put(TvEventChannel.Scope.HISTORICAL, new TvFirst008State(this));
+        if (!BuildConfig.PROTOTYPE_005 && historical != null)
+            sources.put(TvEventChannel.Scope.HISTORICAL, new TvFirst008State(this));
         if (studio != null) sources.put(TvEventChannel.Scope.STUDIO, TvFirst008State.studioQ2(this));
         sources.values().removeIf(state -> state.read("identity") == null);
         if (sources.isEmpty()) {

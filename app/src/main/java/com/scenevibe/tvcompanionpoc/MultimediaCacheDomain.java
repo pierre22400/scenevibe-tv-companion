@@ -29,14 +29,19 @@ final class MultimediaCacheDomain {
 
     /** Le domaine public expérimental protège sa copie acquise durant un transfert. */
     MultimediaCacheDomain(Context context, boolean publicCache, PublicLocalAcquisition acquisition) throws IOException {
+        this(context, publicCache, acquisition, false);
+    }
+
+    /** Sépare les deux pointeurs privés pendant le pilote et son repli. */
+    MultimediaCacheDomain(Context context, boolean publicCache, PublicLocalAcquisition acquisition, boolean private005) throws IOException {
         this.acquisition=acquisition;
         this.context=context.getApplicationContext();
         this.publicCache=publicCache;
-        File candidate=new File(context.getFilesDir(), publicCache?"public001b":"multimedia003d");
+        File candidate=new File(context.getFilesDir(), publicCache?"public001b":private005?"multimedia005":"multimedia003d");
         if(Files.isSymbolicLink(candidate.toPath()))throw new IOException("CACHE_DOMAIN_SYMLINK");
         root=candidate.getCanonicalFile();
         writer=MultimediaCacheDirectories.at(root).writer;
-        preference=new AndroidInstallationBackend(this.context,publicCache?"public001q3_current":"private001q3_current");
+        preference=new AndroidInstallationBackend(this.context,publicCache?"public001q3_current":private005?"private005_current":"private001q3_current");
     }
 
     /** Identifie une génération appartenant au format historique de ce seul domaine. */
@@ -93,12 +98,13 @@ final class MultimediaCacheDomain {
         for(File child:children) {
             String name=child.getName();
             if(name.equals(current) || name.equals(acquiredGeneration) || !generation(name)
+                    || publicCache && BuildConfig.PROTOTYPE_005 && PublicCompanionOwner.retainLegacyGeneration(context, name)
                     || !Files.isDirectory(child.toPath(),LinkOption.NOFOLLOW_LINKS))continue;
             try {
                 MultimediaCacheDirectories directories=MultimediaCacheDirectories.at(child);
                 synchronized(directories.writer) {
                     if(directories.recoveryUncertain)continue;
-                    String namespace=(publicCache?"public001b_cache_":"multimedia003d_cache_")+name.replace("-","");
+                    String namespace=(publicCache?"public001b_cache_":root.getName()+"_cache_")+name.replace("-","");
                     InstallationStore store=new InstallationStore(new AndroidInstallationBackend(context,namespace));
                     if(store.read().state()==InstallationStore.ReadState.EMPTY || store.clearAll())
                         directories.collect(null,publicCache);

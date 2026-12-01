@@ -40,6 +40,12 @@ public final class PublicPairingActivity extends Activity {
         if(!Settings.canDrawOverlays(this))button(root,"Réglage Android : superposition",()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
         if(!NotificationAccess.isGranted(this))button(root,"Réglage Android : accès MEDIA",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         if(BuildConfig.PUBLIC_VIEWER_001){
+            if (BuildConfig.PROTOTYPE_005) {
+                TextView instructions = new TextView(this);
+                instructions.setText("Associe d’abord la TV dans Studio privé, puis ajoute chaque navigateur ici.");
+                instructions.setTextColor(0xFF25211B);
+                root.addView(instructions);
+            }
             addBrowser=button(root,"Associer un nouvel appareil",()->{
                 PublicCompanionOwner owner=PublicCompanionService.current();
                 if(owner!=null)owner.requestBrowserPairing();
@@ -68,7 +74,8 @@ public final class PublicPairingActivity extends Activity {
         PublicCompanionOwner owner=PublicCompanionService.current();
         if(owner==null){code.setText("—");status.setText(PublicCompanionService.failure().isEmpty()?"Connexion au catalogue…":PublicCompanionService.failure());}
         else{
-            code.setText(owner.code().isEmpty()?"TV associée":owner.code());
+            boolean ownerPaired = !BuildConfig.PROTOTYPE_005 || StudioPrivateReceiver.hasIdentity(this);
+            code.setText(owner.code().isEmpty() ? (ownerPaired ? "TV associée" : "TV à associer") : owner.code());
             long seconds=Math.max(0,(owner.codeExpires()-System.currentTimeMillis())/1000);
             String pairingStatus=owner.browserPairingStatus();
             status.setText((pairingStatus.isEmpty()?owner.status():pairingStatus)+(owner.code().isEmpty()?"":"\nCode valable encore "+seconds+" s"));
