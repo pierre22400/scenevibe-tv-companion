@@ -59,7 +59,9 @@ public final class Prototype005RollbackAndroidTest {
                 state.claimed(new JSONObject().put("profile",TvFirst008Wire.PROFILE).put("deviceId",fixture.device)
                         .put("generation",fixture.generation).put("deviceToken",fixture.token)
                         .put("consentExpiresAt",fixture.grantExpires));
-                var acquisition=new PublicLocalAcquisition(context);
+                // Le transport de test reconnaît le grant que Studio aurait déjà approuvé.
+                fixture.claimed = true;
+                var acquisition = new PublicLocalAcquisition(context);
                 var ready=acquire(fixture,state,acquisition);
                 assertEquals(fixture.generation, publicDomain.current());
                 assertEquals(fixture.generation, acquisition.read().binding.generation);
