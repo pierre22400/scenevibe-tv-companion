@@ -1,0 +1,91 @@
+{
+  "projectId": "prj_YHwNQRpk4mQF7AyO6hOaok7VXdZj",
+  "neonBranch": "br-polished-sound-bahrpcri",
+  "cloudCommit": "21799ac15b575165c7a8b8a55b40b431454fb523",
+  "androidCommit": "c513f66f59d0494283878cfba0cfb91520611535",
+  "deploymentId": "dpl_Bgn4X8CgCuf9eReyJEzejaBfu7TD",
+  "gateway": "https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app",
+  "checks": {
+    "pc": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    },
+    "smartphone": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/actions/runs/46621650097"
+    },
+    "qr": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/actions/runs/46621650097"
+    },
+    "studio": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/blob/35b1362fd56e5ea096efe6d13836afdee430ea4d/infra/event-driven004/PROTOTYPE-005-RESULTS.md"
+    },
+    "private": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    },
+    "privateDenied": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/actions/runs/46621650097"
+    },
+    "wake": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    },
+    "groupedOpen": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    },
+    "inbox24h": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/blob/35b1362fd56e5ea096efe6d13836afdee430ea4d/infra/event-driven004/PROTOTYPE-005-RESULTS.md"
+    },
+    "manualSelection": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    },
+    "androidReceipt": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    },
+    "unifiedAssociation": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    },
+    "v43Cache": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46627923857/artifacts/15477408276"
+    },
+    "networkRecovery": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    },
+    "regressionInventory": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46627923857/artifacts/15477408276"
+    },
+    "rollback": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46627923857/artifacts/15477408276"
+    },
+    "offlinePlayback": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46631409235/artifacts/15480116408"
+    }
+  },
+  "coverage": {
+    "smartphone": "Vérification de la fiche du Viewer avec un agent utilisateur Android.",
+    "qr": "Vérification de l’entrée courte de la Track utilisée par le QR.",
+    "private": "Reçu authentique Studio, deux TXT et un AUDIO restitués dans une session MEDIA possédée par le banc.",
+    "inbox24h": "Fenêtre vérifiée dans les contrats PostgreSQL de 005.",
+    "wake": "Zéro octet transmis par l’UID SceneVibe dans la fenêtre de réveil sur Android TV associé.",
+    "rollback": "Trois mises à jour en place avec la clé de test de l’émulateur.",
+    "sony": "Recette Sony à effectuer manuellement après le GO d’installation.",
+    "offlinePlayback": "Redémarrage Android TV hors ligne après acquisition publique authentique. Un TXT et un AUDIO restitués, zéro octet transmis par l’UID SceneVibe.",
+    "androidCandidate": "Le parent de livraison ajoute uniquement le second banc de repli. Les fichiers de l’application Android sont identiques au commit hébergé qualifié."
+  },
+  "verdict": "PASS",
+  "testedAndroidCommit": "d8e97b2e2f04372eadcca58d05b82e6e88c4596d"
+}
