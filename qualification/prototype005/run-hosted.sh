@@ -47,7 +47,8 @@ publish_code() {
   upload="$(dirname "$RUNNER_WORKSPACE")/_actions/actions/upload-artifact/ea165f8d65b6e75b540449e92b4886f43607fa02/dist/upload/index.js"
   test -r "$upload"
   env "INPUT_NAME=sv005-$phase-pairing" "INPUT_PATH=$proof/$phase.enc" \
-      'INPUT_RETENTION-DAYS=1' 'INPUT_IF-NO-FILES-FOUND=error' node "$upload"
+      'INPUT_RETENTION-DAYS=1' 'INPUT_IF-NO-FILES-FOUND=error' 'INPUT_OVERWRITE=false' \
+      'INPUT_INCLUDE-HIDDEN-FILES=false' 'INPUT_COMPRESSION-LEVEL=6' node "$upload"
 }
 
 serial="$(adb get-serialno)"
