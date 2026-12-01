@@ -14,6 +14,7 @@ def event004Gateway = providers.environmentVariable("SCENEVIBE_EVENT_004_GATEWAY
 def manualInbox004c = providers.gradleProperty("scenevibeManualInbox004c").orElse(event004Gateway ? "true" : "false").get() == "true"
 // Le pilote 005 utilise l'alias stable de la Preview pour les deux parcours réseau.
 def prototype005 = providers.gradleProperty("scenevibePrototype005").orElse("false").get() == "true"
+def prototype005Rollback = providers.gradleProperty("scenevibePrototype005Rollback").orElse("false").get() == "true"
 def bakedCloudOrigin = prototype005 ? "" : cloudOrigin
 if (manualInbox004c && !event004Gateway) throw new GradleException("SceneVibe 004-C requires the dedicated qualification gateway")
 def eventDriven002Local = providers.gradleProperty("scenevibeEventDriven002Local").orElse("false").get() == "true"
@@ -54,6 +55,10 @@ def mediaUniversal = providers.gradleProperty("scenevibeMediaUniversal").orElse(
 def browserPairing024 = providers.gradleProperty("scenevibeBrowserPairing024").orElse("false").get() == "true"
 // The recovery profile is additive to the previously qualified v42 profile.
 def resource001b = providers.gradleProperty("scenevibeCloudResource001b").orElse("false").get() == "true"
+// Le repli est un binaire historique d’indice supérieur, jamais une baisse de version.
+if (prototype005Rollback && (!resource001b || prototype005 || event004Gateway || publicAcquisition003)) {
+    throw new GradleException("The 005 rollback requires only the v43 profile")
+}
 if (resource001b && !browserPairing024) throw new GradleException("Resource qualification requires the v42 profile")
 if (event004Gateway && (!resource001b || !publicAcquisition003 || !prototype005 &&
         !(event004Gateway ==~ /https:\/\/scenevibe-operator-disposable-[a-z0-9]+-archc-ode\.vercel\.app/))) {
@@ -114,6 +119,7 @@ android {
         buildConfigField "String", "EVENT_004_GATEWAY", '"'+event004Gateway+'"'
         buildConfigField "boolean", "MANUAL_INBOX_004C", "${manualInbox004c}"
         buildConfigField "boolean", "PROTOTYPE_005", "${prototype005}"
+        buildConfigField "boolean", "PROTOTYPE_005_ROLLBACK", "${prototype005Rollback}"
         buildConfigField "String", "PUBLIC_VIEWER_ORIGIN", '""'
         buildConfigField "String", "STUDIO_PRIVATE_ORIGIN", '""'
         manifestPlaceholders = [scenevibeCompanionMuteEnabled: "false",
@@ -310,6 +316,7 @@ android {
             srcDir "src/test/java"
             setIncludes(["**/StudioPrivateQ2HttpsTest.java", "**/AdSyncAndroidTest.java", "**/AdDetectionAndroidTest.java", "**/MultiPlatformObservationAndroidTest.java", "**/AdSyncTestFixture.java", "**/DeveloperOverlayAndroidTest.java", "**/LocalControlTestClient.java", "**/RecoveryCacheAndroidTest.java", "**/Native003eFixture.java", "**/CloudBridge003eRestartSeedTest.java", "**/CloudBridge003eRestartReadTest.java", "**/ManualTrackAndroidTest.java", "**/ManualNativeFixture.java", "**/MediaUniversalAndroidTest.java", "**/PublicAutonomousAndroidTest.java", "**/MultimediaCacheLifecycleAndroidTest.java", "**/PublicNativeFixture.java", "**/PublicRestartSeedTest.java", "**/PublicRestartReadTest.java", "**/PublicHostedAndroidTest.java", "**/HistoricalViewerHttpsAndroidTest.java", "**/HistoricalMediaCoexistenceTest.java", "**/HistoricalM5ContinuityTest.java", "**/HistoricalM5MuteChecks.java", "**/HistoricalM5ShortcutBench.java", "**/CompanionShortcutBench.java", "**/CompanionShortcutConnectionAndroidTest.java", "**/CompanionShortcutOpenChecks.java", "**/CompanionMuteNativeChecks.java", "**/CompanionUpgradeSeedTest.java", "**/CompanionUpgradeReadTest.java"])
             if (publicAcquisition003) include "**/PublicAcquisitionRestartAndroidTest.java"
+            include "**/Prototype005RollbackAndroidTest.java"
         } else if (providers.gradleProperty("scenevibeTvUxNativeQualification").orElse("false").get() == "true") {
             srcDir "src/test/java"
             setIncludes(["**/AdSyncAndroidTest.java", "**/AdSyncTestFixture.java", "**/TvUxAndroidTest.java"])
@@ -381,6 +388,10 @@ androidComponents {
             if (publicViewer001) output.versionCode.set(34)
             if (historicalViewer001c) output.versionCode.set(36)
             if (studioPrivateQ2) output.versionCode.set(resource001b ? 43 : browserPairing024 ? 42 : mediaUniversal ? 41 : 40)
+            if (prototype005Rollback) {
+                output.versionCode.set(45)
+                output.versionName.set("0.8.2-scenevibe-v45-repli-v43")
+            }
             if (event004Gateway) {
                 output.versionCode.set(44)
                 output.versionName.set("0.8.2-event-driven-local-track-v44-qualification")

@@ -1,0 +1,67 @@
+# Émulateur jetable. Les trois APK de qualification utilisent uniquement sa clé debug.
+name: SceneVibe 005 Android rollback qualification
+on:
+  push:
+    branches: [work/scenevibe-prototype-consolidation-005]
+    paths: [.github/workflows/prototype-005-rollback.yml, qualification/prototype005/run-rollback.sh]
+permissions:
+  contents: read
+jobs:
+  rollback:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Assemble the three in-place upgrade variants and rerun native-profile JVM checks
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+          source qualification/cloud-resource001b/profile.sh
+          mkdir -p "$RUNNER_TEMP/sv005-rollback"
+          out=app/build/outputs/apk/tvux002/app-tvux002.apk
+          common=(-PscenevibeTvUx002NativeQualification=true)
+          gradle --no-daemon --max-workers=2 "${common[@]}" assembleTvux002 assembleTvux002AndroidTest
+          cp "$out" "$RUNNER_TEMP/sv005-rollback/v43.apk"
+          cp app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk "$RUNNER_TEMP/sv005-rollback/tests.apk"
+          SCENEVIBE_EVENT_004_GATEWAY=https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app gradle --no-daemon --max-workers=2 "${common[@]}" \
+              -PscenevibePublicAcquisition003=true -PscenevibePrototype005=true assembleTvux002 testTvux002UnitTest
+          cp "$out" "$RUNNER_TEMP/sv005-rollback/v44.apk"
+          gradle --no-daemon --max-workers=2 "${common[@]}" -PscenevibePrototype005Rollback=true assembleTvux002
+          cp "$out" "$RUNNER_TEMP/sv005-rollback/v45.apk"
+      - name: Enable the isolated AVD hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 31
+          target: android-tv
+          profile: tv_1080p
+          arch: x86
+          disk-size: 2048M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 2048 -cores 2
+          script: bash qualification/prototype005/run-rollback.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: scenevibe-005-rollback-${{ github.run_id }}
+          path: |
+            qualification/prototype005/results/
+            app/build/test-results/testTvux002UnitTest/
+          if-no-files-found: warn
+          retention-days: 7

@@ -19,6 +19,7 @@ final class MultimediaCacheDomain {
     private final File root;
     private final boolean publicCache;
     private final AndroidInstallationBackend preference;
+    private final AndroidInstallationBackend legacyPublic;
     final Object writer;
     private final PublicLocalAcquisition acquisition;
 
@@ -41,7 +42,11 @@ final class MultimediaCacheDomain {
         if(Files.isSymbolicLink(candidate.toPath()))throw new IOException("CACHE_DOMAIN_SYMLINK");
         root=candidate.getCanonicalFile();
         writer=MultimediaCacheDirectories.at(root).writer;
-        preference=new AndroidInstallationBackend(this.context,publicCache?"public001q3_current":private005?"private005_current":"private001q3_current");
+        legacyPublic=publicCache && BuildConfig.PROTOTYPE_005
+                ? new AndroidInstallationBackend(this.context,"public001q3_current") : null;
+        preference=new AndroidInstallationBackend(this.context,publicCache
+                ? (BuildConfig.PROTOTYPE_005?"public005_current":"public001q3_current")
+                : private005?"private005_current":"private001q3_current");
     }
 
     /** Identifie une génération appartenant au format historique de ce seul domaine. */
@@ -61,7 +66,10 @@ final class MultimediaCacheDomain {
     }
 
     /** Capture le pointeur avant la transaction privée qui peut être annulée. */
-    String current() { return preference.get("runtime"); }
+    String current() {
+        String active=preference.get("runtime");
+        return active==null && legacyPublic!=null?legacyPublic.get("runtime"):active;
+    }
 
     /** Restaure le pointeur précédent si la transaction privée échoue après publication. */
     boolean restore(String previous) {
@@ -93,11 +101,13 @@ final class MultimediaCacheDomain {
                 if (receipt != null) acquiredGeneration=receipt.binding.generation;
             } catch (Exception uncertain) { return; }
         }
+        String pilotGeneration=publicCache && BuildConfig.PROTOTYPE_005_ROLLBACK
+                ? new AndroidInstallationBackend(context,"public005_current").get("runtime") : null;
         File[] children=root.listFiles();
         if(children==null)return;
         for(File child:children) {
             String name=child.getName();
-            if(name.equals(current) || name.equals(acquiredGeneration) || !generation(name)
+            if(name.equals(current) || name.equals(acquiredGeneration) || name.equals(pilotGeneration) || !generation(name)
                     || publicCache && BuildConfig.PROTOTYPE_005 && PublicCompanionOwner.retainLegacyGeneration(context, name)
                     || !Files.isDirectory(child.toPath(),LinkOption.NOFOLLOW_LINKS))continue;
             try {
