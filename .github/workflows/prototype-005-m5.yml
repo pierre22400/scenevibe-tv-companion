@@ -42,7 +42,7 @@ jobs:
             ((.checks | keys | sort) == ([
               "pc", "smartphone", "qr", "studio", "private", "privateDenied", "wake", "groupedOpen", "inbox24h",
               "manualSelection", "androidReceipt", "offlinePlayback", "unifiedAssociation", "v43Cache",
-              "networkRecovery", "regressionInventory"
+              "networkRecovery", "regressionInventory", "rollback"
             ] | sort)) and
             (.checks | all(.[]; .result == "PASS" and (.evidence | type == "string" and startswith("https://github.com/pierre22400/"))))
           ' "$proof" > /dev/null
@@ -79,6 +79,12 @@ jobs:
           sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
           gradle --no-daemon --max-workers=2 -PscenevibeQualificationUnsigned=true \
             -PscenevibePublicAcquisition003=true -PscenevibeManualInbox004c=true -PscenevibePrototype005=true assembleTvux002
+          mkdir -p "$RUNNER_TEMP/sv005-release"
+          cp app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk "$RUNNER_TEMP/sv005-release/v44.apk"
+          unset SCENEVIBE_EVENT_004_GATEWAY
+          gradle --no-daemon --max-workers=2 -PscenevibeQualificationUnsigned=true \
+            -PscenevibePrototype005Rollback=true assembleTvux002
+          cp app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk "$RUNNER_TEMP/sv005-release/v45.apk"
       - uses: actions/download-artifact@v4
         with:
           run-id: 46308225396
@@ -97,19 +103,20 @@ jobs:
           umask 077
           tools="${ANDROID_HOME:?}/build-tools/34.0.0"
           output=m5-proof
-          unsigned=app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk
+          unsigned="$RUNNER_TEMP/sv005-release"
           baseline=signed-input/scenevibe-companion-v43-001c-recovery-qualification.apk
           apk="$output/scenevibe-companion-v44-m5.apk"
           certificate=f908bf564ed97ba67e02b1ebc89eb0239cf980752587f55eb9ec0419791a2e9c
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$output"
+          rollback_output=m5-rollback
+          mkdir -p "$output" "$rollback_output"
           printf '%s  %s\n' 5a6829383ffe5d489cf28dfb965e0930012ebe83e75c26781197fb1282151699 "$baseline" | sha256sum -c -
           sed -n '/^verify()/,/^}/p; /^sign()/,/^}/p' qualification/viewer001c/sign.sh > "$tmp/m5-functions.sh"
           source "$tmp/m5-functions.sh"
           verify "$baseline" 43
           printf '%s' "${SCENEVIBE_ANDROID_KEYSTORE_BASE64:?}" | base64 -d > "$tmp/m5.jks"
-          sign "$unsigned" "$apk"
+          sign "$unsigned/v44.apk" "$apk"
           verify "$apk" 44
           grep -Fq "versionName='0.8.2-event-driven-local-track-v44-qualification'" "$output/v44-badging.txt"
           for version in 43 44; do
@@ -122,9 +129,25 @@ jobs:
           cp ../qualification/prototype005/hosted-e2e.qualified.json "$output/"
           (cd "$output" && sha256sum scenevibe-companion-v44-m5.apk > SHA256SUMS)
           printf 'android=%s\nworkflow=%s\nrun=%s\nbaseline=46308225396\n' "$(git rev-parse HEAD)" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$output/provenance.txt"
+          output="$rollback_output"
+          rollback_apk="$output/scenevibe-companion-repli-v45-m5.apk"
+          sign "$unsigned/v45.apk" "$rollback_apk"
+          verify "$rollback_apk" 45
+          grep -Fq "versionName='0.8.2-scenevibe-v45-repli-v43'" "$output/v45-badging.txt"
+          awk -F "'" '/^uses-permission/ {print $2}' "$output/v45-badging.txt" | sort -u > "$output/v45-permissions.txt"
+          cmp m5-proof/v43-permissions.txt "$output/v45-permissions.txt"
+          jq -er .checks.rollback.evidence ../qualification/prototype005/hosted-e2e.qualified.json > "$output/qualification.txt"
+          cp m5-proof/provenance.txt "$output/"
+          (cd "$output" && sha256sum scenevibe-companion-repli-v45-m5.apk > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: scenevibe-companion-v44-m5
           path: candidate/m5-proof/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scenevibe-companion-repli-v45-m5
+          path: candidate/m5-rollback/
           if-no-files-found: error
           retention-days: 30
