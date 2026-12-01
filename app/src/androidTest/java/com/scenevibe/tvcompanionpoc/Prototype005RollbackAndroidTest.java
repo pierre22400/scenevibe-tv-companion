@@ -47,6 +47,9 @@ public final class Prototype005RollbackAndroidTest {
                 assertTrue(proof.edit().putString("legacy",fixture.generation).putString("legacyDigest",ready.binding.digest).commit());
             } finally { fixture.close(false); }
         } else if (version == 44) {
+            assertFalse(new MultimediaCacheDomain(context, false, null, true).hasCurrent());
+            assertNull(new com.scenevibe.tvcompanionpoc.installation.AndroidInstallationBackend(context,
+                    "multimedia005_cache_00000000000000000000000000000000").get("runtime"));
             String legacy = proof.getString("legacy", "");
             assertEquals(legacy, publicDomain.current());
             assertEquals(proof.getString("legacyDigest",""), new PublicMultimediaCache(context,legacy).read().binding.digest);

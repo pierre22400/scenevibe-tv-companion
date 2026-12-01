@@ -3,7 +3,12 @@ name: SceneVibe 005 Android rollback qualification
 on:
   push:
     branches: [work/scenevibe-prototype-consolidation-005]
-    paths: [.github/workflows/prototype-005-rollback.yml, qualification/prototype005/run-rollback.sh]
+    paths:
+      - .github/workflows/prototype-005-rollback.yml
+      - qualification/prototype005/run-rollback.sh
+      - app/src/androidTest/java/com/scenevibe/tvcompanionpoc/Prototype005RollbackAndroidTest.java
+      - app/src/main/java/com/scenevibe/tvcompanionpoc/installation/AndroidInstallationBackend.java
+      - app/src/main/java/com/scenevibe/tvcompanionpoc/MultimediaCacheDomain.java
 permissions:
   contents: read
 jobs:
