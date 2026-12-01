@@ -10,6 +10,7 @@ import org.json.JSONObject;
  */
 final class PublicLocalAcquisition {
     private static final String KEY = "public.acquire.003";
+    private static final String LEGACY_KEY = "public.acquire.005.previous";
     private static final String FORMAT = "scenevibe.public-acquisition.v1";
 
     /** Dossier immuable et liaison complète du reçu confirmé. */
@@ -39,11 +40,15 @@ final class PublicLocalAcquisition {
     }
 
     private final SecretStore secrets;
+    private Context context;
     private volatile Receipt selected;
     private boolean loaded;
 
     /** Un magasin par service, partagé par les deux autorités publiques. */
-    PublicLocalAcquisition(Context context) { this(new SecretStore.AndroidKeyStoreSecretStore(context)); }
+    PublicLocalAcquisition(Context context) {
+        this(new SecretStore.AndroidKeyStoreSecretStore(context));
+        this.context = context.getApplicationContext();
+    }
 
     /** Frontière de persistance injectable pour les bancs hors réseau. */
     PublicLocalAcquisition(SecretStore secrets) { this.secrets = secrets; }
@@ -72,6 +77,7 @@ final class PublicLocalAcquisition {
     /** Publie seulement après succès du reçu Cloud, ou lecture du marqueur historique post-armement. */
     synchronized void confirm(PublicMultimediaCache.Prepared prepared, boolean historical, boolean legacy) throws Exception {
         if (legacy && read()!=null) return;
+        if (BuildConfig.PROTOTYPE_005 && context != null) preservePrevious();
         JSONObject data = new JSONObject().put("format", FORMAT).put("directory", prepared.directory.getName())
                 .put("binding", prepared.binding.json()).put("historical", historical).put("verifiedLegacy", legacy);
         Receipt receipt = new Receipt(data);
@@ -79,6 +85,16 @@ final class PublicLocalAcquisition {
             throw new IllegalStateException("PUBLIC_ACQUISITION_NOT_DURABLE");
         selected = receipt;
         loaded = true;
+    }
+
+    /** Conserve la preuve chiffrée v43 avant de publier le premier pointeur 005. */
+    private void preservePrevious() throws Exception {
+        Receipt previous = read();
+        if (previous == null || !PublicCompanionOwner.retainLegacyGeneration(context, previous.binding.generation)
+                || secrets.contains(LEGACY_KEY)) return;
+        String old = secrets.get(KEY);
+        if (old == null || !secrets.put(LEGACY_KEY, old) || !old.equals(secrets.get(LEGACY_KEY)))
+            throw new IllegalStateException("PUBLIC_ACQUISITION_PREVIOUS_NOT_DURABLE");
     }
 
     /** La v43 écrivait viewer=true uniquement après un état Cloud cached/armed et l'armement confirmé. */

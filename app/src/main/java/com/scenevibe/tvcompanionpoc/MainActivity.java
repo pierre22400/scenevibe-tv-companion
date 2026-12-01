@@ -93,7 +93,7 @@ public final class MainActivity extends Activity {
         }
         if (BuildConfig.PUBLIC_VIEWER_001) {
             // These controls are registered and styled by the existing Settings focus controller.
-            addButton(controls, BuildConfig.PROTOTYPE_005 ? "Associer un téléphone ou un PC" : "Associer ma TV au catalogue public",
+            addButton(controls, "Associer ma TV au catalogue public",
                     () -> startActivity(new Intent(this, PublicPairingActivity.class)));
         }
         presentation = new TvShellController(this, controls, this::presentationStatus,
