@@ -77,10 +77,11 @@ final class CloudMultimediaControls {
         catalogue.setEnabled(ready && source.accountStage()==TvAccountSource.AccountStage.ASSOCIATED);
         restore.setEnabled(ready);
         for(int i=0;i<items.getChildCount();i++)items.getChildAt(i).setEnabled(catalogue.isEnabled());
-        String state=source==null?"Association disponible dans le parcours Compte.":source.accountMessage();
+        String state=BuildConfig.PROTOTYPE_005 ? "Retrouve les Tracks privées autorisées dans Studio privé."
+                : source==null?"Association disponible dans le parcours Compte.":source.accountMessage();
         if(BuildConfig.PUBLIC_VIEWER_001){
             String active=TvFirst009TextServiceOwner.privateTrackTitle();
-            status.setText((BuildConfig.MEDIA_UNIVERSAL?"Compte historique · "+BuildConfig.CLOUD_ORIGIN+"/tv\n":"")+result+"\n"+state+(active.isEmpty()?"":"\nTrack privée sélectionnée pour la restitution · "+active));
+            status.setText((BuildConfig.MEDIA_UNIVERSAL && !BuildConfig.PROTOTYPE_005?"Compte historique · "+BuildConfig.CLOUD_ORIGIN+"/tv\n":"")+result+"\n"+state+(active.isEmpty()?"":"\nTrack privée sélectionnée pour la restitution · "+active));
         }else{
         status.setText("Cloud → Android TV · multimédia expérimental\n"+result+"\n"+state
                 +(BuildConfig.CLOUD_MULTIMEDIA_SERVICE?(BuildConfig.ADSYNC_NONDESTRUCTIVE?"\nÉtat technique : ":"\nAdmission locale explicite requise. ")+TvFirst009TextServiceOwner.status().code:

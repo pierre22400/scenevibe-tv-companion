@@ -106,8 +106,11 @@ final class PublicCompanionOwner implements AutoCloseable {
 
     /** Réutilise le vrai service de réception avec la possession historique, sans chemin d'association. */
     static PublicCompanionOwner historical(Context context) {
+        PublicCloudClient.Transport transport = BuildConfig.PROTOTYPE_005
+                ? (action, body, token) -> { throw new IllegalStateException("LEGACY_CACHE_ONLY"); }
+                : new PublicCloudClient.Https(BuildConfig.CLOUD_ORIGIN, true);
         return new PublicCompanionOwner(context,new TvFirst008State(context),
-                new PublicCloudClient.Https(BuildConfig.CLOUD_ORIGIN,true),true);
+                transport,true);
     }
 
     /** Remplace uniquement le transport pour le banc Android contrôlé. */
@@ -120,7 +123,7 @@ final class PublicCompanionOwner implements AutoCloseable {
     private PublicCompanionOwner(Context context,TvFirst008State state,PublicCloudClient.Transport transport,boolean historical){
         if(!BuildConfig.PUBLIC_AUTONOMOUS_001B)throw new IllegalStateException("PUBLIC_VARIANT_DISABLED");
         this.context=context.getApplicationContext();this.state=state;this.client=new PublicCloudClient(state,transport);
-        this.manualClient=BuildConfig.MANUAL_INBOX_004C
+        this.manualClient=BuildConfig.MANUAL_INBOX_004C && !(BuildConfig.PROTOTYPE_005 && historical)
                 ? new PublicCloudClient(state,new PublicCloudClient.Https(BuildConfig.EVENT_004_GATEWAY,historical,true)) : client;
         this.historical=historical;
         commandMetadata=historical?new TvFirst008State(context.getSharedPreferences("public001c_commands",Context.MODE_PRIVATE),

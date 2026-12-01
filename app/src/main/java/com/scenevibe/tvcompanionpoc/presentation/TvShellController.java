@@ -685,9 +685,11 @@ public final class TvShellController {
             if (multimediaControls != null && source instanceof TvAccountSource) {
                 TvAccountSource account = (TvAccountSource) source;
                 block(page, text("Bibliothèque privée historique", 18, true, 650, R.color.scenevibe_foreground), 10);
-                Button verify = ui.button("Vérifier mon compte privé", false, account::refresh);
-                target(verify, "manual-private-account");
-                block(page, verify, 8);
+                if (!BuildConfig.PROTOTYPE_005) {
+                    Button verify = ui.button("Vérifier mon compte privé", false, account::refresh);
+                    target(verify, "manual-private-account");
+                    block(page, verify, 8);
+                }
                 styleRuntimeControls(multimediaControls, new int[]{0});
                 block(page, multimediaControls, 14);
             }
@@ -762,7 +764,7 @@ public final class TvShellController {
 
     /** Explain real account state and an explicit human code, with no fixture or automatic TV creation. */
     private boolean accountPanel() {
-        if (!(source instanceof TvAccountSource)) return false;
+        if (BuildConfig.PROTOTYPE_005 || !(source instanceof TvAccountSource)) return false;
         TvAccountSource account = (TvAccountSource) source;
         if (account.accountStage() == TvAccountSource.AccountStage.ASSOCIATED) return false;
         introduction("Compte SceneVibe", account.accountStage() == TvAccountSource.AccountStage.ERROR ? "Vérifier la connexion et le compte" : "Associer ma TV", account.accountMessage());

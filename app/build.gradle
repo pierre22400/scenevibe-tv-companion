@@ -14,6 +14,7 @@ def event004Gateway = providers.environmentVariable("SCENEVIBE_EVENT_004_GATEWAY
 def manualInbox004c = providers.gradleProperty("scenevibeManualInbox004c").orElse(event004Gateway ? "true" : "false").get() == "true"
 // Le pilote 005 utilise l'alias stable de la Preview pour les deux parcours réseau.
 def prototype005 = providers.gradleProperty("scenevibePrototype005").orElse("false").get() == "true"
+def bakedCloudOrigin = prototype005 ? "" : cloudOrigin
 if (manualInbox004c && !event004Gateway) throw new GradleException("SceneVibe 004-C requires the dedicated qualification gateway")
 def eventDriven002Local = providers.gradleProperty("scenevibeEventDriven002Local").orElse("false").get() == "true"
 if (eventDriven002Local && cloudOrigin) {
@@ -89,7 +90,7 @@ android {
         targetSdk 35
         versionCode 12
         versionName "0.8.2-tv-release-hardening"
-        buildConfigField "String", "CLOUD_ORIGIN", "\"${cloudOrigin}\""
+        buildConfigField "String", "CLOUD_ORIGIN", "\"${bakedCloudOrigin}\""
         buildConfigField "boolean", "ENABLE_LAN_DEV", "${enableLanDevLiteral}"
         buildConfigField "boolean", "TVFIRST_OBSERVATION_ONLY", "false"
         buildConfigField "boolean", "TVFIRST_DELIVERY_ONLY", "false"
@@ -145,7 +146,7 @@ android {
             versionNameSuffix "-tvfirst008-cache-only"
             buildConfigField "boolean", "TVFIRST_OBSERVATION_ONLY", "true"
             buildConfigField "boolean", "TVFIRST_DELIVERY_ONLY", "true"
-            buildConfigField "String", "CLOUD_ORIGIN", "\"${cloudOrigin}\""
+            buildConfigField "String", "CLOUD_ORIGIN", "\"${bakedCloudOrigin}\""
             buildConfigField "boolean", "ENABLE_LAN_DEV", "false"
             signingConfig null
         }
