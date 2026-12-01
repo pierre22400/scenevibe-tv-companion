@@ -79,7 +79,6 @@ offline=0
 if (( public == 0 )); then
   adb shell cmd connectivity airplane-mode enable
   adb shell svc wifi disable
-  adb shell svc data disable
   adb reboot
   timeout 110 adb wait-for-device
   timeout 110 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
