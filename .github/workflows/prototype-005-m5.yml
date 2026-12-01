@@ -135,7 +135,12 @@ jobs:
           verify "$rollback_apk" 45
           grep -Fq "versionName='0.8.2-scenevibe-v45-repli-v43'" "$output/v45-badging.txt"
           awk -F "'" '/^uses-permission/ {print $2}' "$output/v45-badging.txt" | sort -u > "$output/v45-permissions.txt"
-          cmp m5-proof/v43-permissions.txt "$output/v45-permissions.txt"
+          # Le manifeste commun peut garder la permission réseau normale, accordée à l’installation.
+          rollback_removed="$(comm -23 m5-proof/v43-permissions.txt "$output/v45-permissions.txt")"
+          rollback_added="$(comm -13 m5-proof/v43-permissions.txt "$output/v45-permissions.txt")"
+          printf 'Permissions de repli retirées : %s\nPermissions de repli ajoutées : %s\n' "$rollback_removed" "$rollback_added"
+          test -z "$rollback_removed"
+          [[ -z "$rollback_added" || "$rollback_added" == android.permission.ACCESS_NETWORK_STATE ]]
           jq -er .checks.rollback.evidence ../qualification/prototype005/hosted-e2e.qualified.json > "$output/qualification.txt"
           cp m5-proof/provenance.txt "$output/"
           (cd "$output" && sha256sum scenevibe-companion-repli-v45-m5.apk > SHA256SUMS)
