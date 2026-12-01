@@ -75,5 +75,18 @@ public=0
 native_test authenticatedReceipt public VIEWER || public=1
 private=0
 native_test authenticatedReceipt private STUDIO || private=1
+offline=0
+if (( public == 0 )); then
+  adb shell cmd connectivity airplane-mode enable
+  adb shell svc wifi disable
+  adb shell svc data disable
+  adb reboot
+  timeout 110 adb wait-for-device
+  timeout 110 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+  adb shell input keyevent 82
+  native_test offlinePublicPlayback offline || offline=1
+else
+  offline=1
+fi
 grep -F 'SV005_HOSTED_' "$proof/"*.log || true
-(( wake == 0 && public == 0 && private == 0 ))
+(( wake == 0 && public == 0 && private == 0 && offline == 0 ))
