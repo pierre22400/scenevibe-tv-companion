@@ -41,51 +41,38 @@ seal_code() {
   return 1
 }
 
-case "$1" in
-  start)
-    echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
-    sudo udevadm control --reload-rules
-    sudo udevadm trigger --name-match=kvm
-    test -r /dev/kvm && test -w /dev/kvm
-    echo no | avdmanager create avd --force --name sv005 --package 'system-images;android-31;android-tv;x86' --device tv_1080p >/dev/null
-    nohup "$ANDROID_HOME/emulator/emulator" -avd sv005 -port 5554 -no-window -gpu swiftshader_indirect \
-      -noaudio -no-boot-anim -no-snapshot -memory 2048 -cores 2 >/dev/null 2>&1 </dev/null &
-    export ANDROID_SERIAL=emulator-5554
-    timeout 90 adb wait-for-device
-    timeout 120 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
-    [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
-    adb install app/build/outputs/apk/tvux002/app-tvux002.apk
-    adb install app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk
-    adb shell appops set "$app" SYSTEM_ALERT_WINDOW allow
-    adb shell cmd notification allow_listener "$app/.MediaSessionAccessService"
-    ( native_test studioAssociation studio ) </dev/null >/dev/null 2>&1 &
-    seal_code studio
-    ;;
-  viewer)
-    export ANDROID_SERIAL=emulator-5554
-    for _ in {1..150}; do
-      if grep -Fq 'SV005_HOSTED_STUDIO_ASSOCIATION' "$proof/studio.log"; then break; fi
-      sleep 1
-    done
-    grep -Fq 'SV005_HOSTED_STUDIO_ASSOCIATION' "$proof/studio.log"
-    for _ in {1..10}; do
-      if check_test studio; then break; fi
-      sleep 1
-    done
-    check_test studio
-    native_test viewerCode viewer
-    seal_code viewer
-    ;;
-  prove)
-    export ANDROID_SERIAL=emulator-5554
-    wake=0
-    native_test silentWake wake || wake=1
-    public=0
-    native_test authenticatedReceipt public VIEWER || public=1
-    private=0
-    native_test authenticatedReceipt private STUDIO || private=1
-    grep -F 'SV005_HOSTED_' "$proof/"*.log || true
-    (( wake == 0 && public == 0 && private == 0 ))
-    ;;
-  *) exit 2 ;;
-esac
+# Réutilise l'action officielle épinglée, dans le processus du banc AVD qui possède l'accès Actions.
+publish_code() {
+  local phase="$1" upload
+  upload="$(dirname "$RUNNER_WORKSPACE")/_actions/actions/upload-artifact/ea165f8d65b6e75b540449e92b4886f43607fa02/dist/upload/index.js"
+  test -r "$upload"
+  env "INPUT_NAME=sv005-$phase-pairing" "INPUT_PATH=$proof/$phase.enc" \
+      'INPUT_RETENTION-DAYS=1' 'INPUT_IF-NO-FILES-FOUND=error' node "$upload"
+}
+
+serial="$(adb get-serialno)"
+[[ "$serial" == emulator-* && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+adb install app/build/outputs/apk/tvux002/app-tvux002.apk
+adb install app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk
+adb shell appops set "$app" SYSTEM_ALERT_WINDOW allow
+adb shell cmd notification allow_listener "$app/.MediaSessionAccessService"
+
+native_test studioAssociation studio &
+studio_pid=$!
+seal_code studio
+publish_code studio
+wait "$studio_pid"
+grep -Fq 'SV005_HOSTED_STUDIO_ASSOCIATION' "$proof/studio.log"
+
+native_test viewerCode viewer
+seal_code viewer
+publish_code viewer
+
+wake=0
+native_test silentWake wake || wake=1
+public=0
+native_test authenticatedReceipt public VIEWER || public=1
+private=0
+native_test authenticatedReceipt private STUDIO || private=1
+grep -F 'SV005_HOSTED_' "$proof/"*.log || true
+(( wake == 0 && public == 0 && private == 0 ))
