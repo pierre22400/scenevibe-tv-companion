@@ -4,7 +4,7 @@ name: SceneVibe Hygiene 002 archive M5
 on:
   push:
     branches: [work/scenevibe-github-hygiene-002-archives]
-    paths: [.github/workflows/hygiene-002-archive-m5.yml]
+    paths: [.github/workflows/hygiene-002-archive-m5.yml, qualification/hygiene002/archive-m5.sh]
 
 permissions:
   contents: write

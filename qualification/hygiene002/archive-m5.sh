@@ -70,7 +70,7 @@ signed_source=41d3f54a7f5a8340afe8ae6310f5d31edcab2828
 download_verified 15480162329 scenevibe-companion-v44-m5 46633936811 "$origin_run_commit" "$origin_source" \
   b9e9dbd2b17569306b828749c59e0e81e0e3ab099e7fa4a647120280351508f9 57cf5c08870c90ad05be740ad90aa76df474950ba92c046eadaf11df06bfdc01
 download_verified 15479882701 scenevibe-companion-repli-v45-m5 46633936811 "$origin_run_commit" "$origin_source" \
-  0c74d91a8fd33d1606e5d6f14ab195fe933986b2a56294c008a1833fd6c6421 2ddd1d1c45b3ab4734c42b2dfeb3cca61b8d2ccd65aefe1534d616a1d116f8a7
+  0ec74d91a8fd33d1606e5d6f14ab195fe933986b2a56294c008a1833fd6c6421 2ddd1d1c45b3ab4734c42b2dfeb3cca61b8d2ccd65aefe1534d616a1d116f8a7
 download_verified 15620063401 scenevibe-companion-v46-m5 46910046079 "$signed_source" "$signed_source" \
   45a94f7f9485b8d3c5fc3aa5d3437522d833207eea2cb38c1fb1d8c13ac32e0d ca2ef54f1ebc0ad2758ff1153df3f32147be26c10d7718a5a5d584a5f0cd260f
 download_verified 15619313951 scenevibe-companion-repli-v47-m5 46910046079 "$signed_source" "$signed_source" \
