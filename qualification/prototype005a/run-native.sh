@@ -4,6 +4,7 @@ set -euo pipefail
 serial="$(adb get-serialno)"
 [[ "$serial" == emulator-* && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 app=com.scenevibe.tvcompanionpoc
+runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
 work="$RUNNER_TEMP/sv005a"
 proof="$work/native"
 mkdir -p "$proof"
@@ -16,7 +17,8 @@ for v in 44 46 47; do
     adb shell appops set "$app" SYSTEM_ALERT_WINDOW allow
     adb shell cmd notification allow_listener "$app/.MediaSessionAccessService"
   fi
-  adb shell am instrument -w -r -e class "$app.Prototype005aAndroidTest" -e phase "$v" +    "$app.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' | tee "$proof/android-$v.log"
+  adb shell am instrument -w -r -e class "$app.Prototype005aAndroidTest" -e phase "$v" "$runner" |
+    tr -d '\r' | tee "$proof/android-$v.log"
   grep -Fqx 'OK (1 test)' "$proof/android-$v.log"
   grep -Fq "SV005A_UPGRADE_PASS $v" "$proof/android-$v.log"
   if [[ "$v" == 46 ]]; then
