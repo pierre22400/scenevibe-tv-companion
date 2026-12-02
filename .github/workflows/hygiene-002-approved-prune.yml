@@ -1,0 +1,38 @@
+name: Apply owner-approved Hygiene 002 branch removals
+
+on:
+  push:
+    branches:
+      - work/scenevibe-github-hygiene-002-archives
+    paths:
+      - .github/workflows/hygiene-002-approved-prune.yml
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: hygiene-002-owner-approved-prune
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    if: github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Read the exact approved plan and archive objects
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Recheck refs and remove only the approved unchanged branch heads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 qualification/hygiene002/prune-approved-branches.py qualification/hygiene002/approved-branch-prune.json "$RUNNER_TEMP/approved-branch-prune.json"
+      - name: Save branch removal evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hygiene-002-approved-prune-evidence
+          path: ${{ runner.temp }}/approved-branch-prune.json
+          if-no-files-found: warn
