@@ -1,3 +1,15 @@
+# SceneVibe Companion TV
+
+Le Companion Android TV 005-A-R utilise Java natif et des ressources XML. Le banc qualifié couvre Prime Video, les associations Studio et Viewer, la Bibliothèque, les envois explicites et la restitution TEXT/AUDIO depuis le cache. Le réveil du Companion reprend l’état local.
+
+La [v46 M5](https://github.com/pierre22400/scenevibe-tv-companion/releases/tag/v46-m5) est la candidate. Pierre a vérifié l’installation en place et la Bibliothèque sur sa Sony. La [v44 M5](https://github.com/pierre22400/scenevibe-tv-companion/releases/tag/v44-m5) reste la référence physique antérieure et la [v47 M5](https://github.com/pierre22400/scenevibe-tv-companion/releases/tag/v47-m5-rollback) installe le profil de repli v44. Le registre réunit les liens de téléchargement, la signature M5, le protocole Sony et les limites métrologiques. [Versions et qualification](docs/RELEASES-AND-QUALIFICATION.md)
+
+La compilation de qualification utilise les profils Gradle et les scripts de la branche 005-A. Le workflow M5 de cette branche signe les deux profils et conserve leurs preuves. Pour une installation en place, utiliser le binaire M5 correspondant et conserver les données de l’application. [Banc Android](qualification/prototype005a/README.md)
+
+La future campagne GRAPHICAL POLISH 001 commencera après le polish PC. Le registre GitHub identifie les références de design et les ressources Android conservées. [Consolidation GitHub](docs/GITHUB-HYGIENE-002.md)
+
+---
+
 # Branche expérimentale — observation Netflix / Disney+
 
 Voir [le mandat, les limites et les protocoles](docs/multiplatform-ad-observation001.md). La v26 Sony reste archivée et qualifiée ; la v27 observe seulement Netflix/Disney+, sans protection sur ces plateformes.
