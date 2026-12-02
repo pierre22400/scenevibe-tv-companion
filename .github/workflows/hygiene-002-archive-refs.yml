@@ -1,0 +1,29 @@
+name: Archive Hygiene 002 branch heads
+
+on:
+  push:
+    branches:
+      - work/scenevibe-github-hygiene-002-archives
+    paths:
+      - .github/workflows/hygiene-002-archive-refs.yml
+      - qualification/hygiene002/archive-refs.sh
+      - qualification/hygiene002/archive-refs.tsv
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hygiene-002-archive-refs
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the archive branch and historical objects
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Archive and check the branch heads
+        run: bash qualification/hygiene002/archive-refs.sh pierre22400/scenevibe-tv-companion qualification/hygiene002/archive-refs.tsv

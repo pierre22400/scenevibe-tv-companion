@@ -1,0 +1,14 @@
+archive/scenevibe-v24-sony-qualified-20261028	6cb4e759a982cdc496dfb36bfae43e3615428e8c	B	2026-10-28T12:43:18+01:00	Livraison et reprise
+archive/scenevibe-v26-sony-qualified-20261029	82874ef3fa1fdbefe95a25824549a2c878900080	B	2026-10-29T06:44:55+01:00	Livraison et reprise
+audit/scenevibe-e5-l0-l1-work-036	7ba18d2e94eab1f31e6f1e942cb358e464230380	C	2026-10-14T08:38:46+02:00	Expérience télévisée et synchronisation
+docs/adb-local-002-audio-physical-qualification	df9a56a78ab57dd536ebe4eb6186a60ed668b435	B	2026-10-21T22:35:03+02:00	Audio et enregistrement Studio
+docs/scenevibe-v19-sony-qualified-20261105	49b0183b3c14d46fae2fdcb880a23f0435f12f46	B	2026-11-05T22:07:43+01:00	Branche de campagne à restituer par le nom et les PR liées
+experiment/scenevibe-media-interlude-poc-001	96d1de5b555d52a88eda74fb45a6895d8599b316	C	2026-10-06T23:11:22+02:00	Companion, Banner et multimédia
+fix/notification-access-status-001	46ebc735e70fb9e08b899ed8a7aee05aefbdcdd4	C	2026-09-25T08:12:41+02:00	Branche de campagne à restituer par le nom et les PR liées
+work/finaltrack-media-sender-001	d159ff77a90e5ed3d7e9072ca01284724e2ca061	C	2026-09-24T22:41:49+02:00	Branche de campagne à restituer par le nom et les PR liées
+work/kiro-audio-001-phase-a-audit-architecture-001	daa1b7bae50df64544be95f58b98e5a2870f2e9a	C	2026-10-18T21:09:54Z	Audio et enregistrement Studio
+work/mediasession-finaltrack-scheduler-001	b16f12751f7215520e1d14f0123a5ce5a01d8612	C	2026-09-25T07:42:21+02:00	Branche de campagne à restituer par le nom et les PR liées
+work/mediasession-probe-001	a99ec5a137b1209d2b907304b37fa1991113d586	C	2026-09-24T22:57:52+02:00	Branche de campagne à restituer par le nom et les PR liées
+work/scenevibe-companion-integration-001	48488253af1d5b5858e4bb4ada58770a14a0d3e2	F	2026-11-10T09:53:49+01:00	Companion, Banner et multimédia
+work/scenevibe-source-freeze-019	867a2866e033d832fde4bb59787e15d60f8d8ef6	B	2026-11-05T22:25:26+01:00	Livraison et reprise
+work/tv-media-overlay-001	66a26adfc3ad78872b7443cb01c2b479f2cef675	C	2026-09-24T22:27:14+02:00	Companion, Banner et multimédia
