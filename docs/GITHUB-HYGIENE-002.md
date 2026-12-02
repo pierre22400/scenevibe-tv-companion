@@ -17,20 +17,20 @@ Les références exactes et les conclusions figurent dans [l’inventaire par br
 
 A désigne une branche dont les commits appartiennent déjà au candidat. B désigne une qualification historique. C correspond à un travail divergent destiné à l’archive. D signale un chantier à préserver. E désigne une dépendance technique. F préserve un travail explicitement refusé. Un commit intégré reste conservé si un système dépend encore du nom de la branche.
 
-## Bilan après clôture des PR
+## Bilan final
 
-| Indicateur | Départ | Après |
-|---|---:|---:|
-| Branches distantes | 78 | 82 |
-| PR ouvertes | 31 | 15 |
-| PR clôturées par cette campagne | 0 | 16 |
-| Tags historiques sur des têtes de branches | 0 | 14 |
-| Tags de sauvegarde des trois références de départ | 0 | 3 |
-| Releases publiées | 0 | 4 |
-| Branches supprimées | 0 | 0 |
-| Commits historiques perdus | 0 | 0 |
+| Indicateur | Départ | Avant suppressions | Final |
+|---|---:|---:|---:|
+| Branches distantes | 78 | 82 | 61 |
+| PR ouvertes | 31 | 15 | 15 |
+| PR clôturées par cette campagne | 0 | 16 | 16 |
+| Tags historiques sur des têtes de branches | 0 | 14 | 14 |
+| Tags de sauvegarde des trois références de départ | 0 | 3 | 3 |
+| Releases publiées | 0 | 4 | 4 |
+| Branches supprimées | 0 | 0 | 21 |
+| Commits historiques perdus | 0 | 0 | 0 |
 
-La branche `main` est toujours à `c8778c8789523920358397c980a2b5b0eab995de`. Toutes les têtes d’origine restent accessibles avec leur SHA initial. Les 4 références nouvelles servent à l’archivage, à l’ancrage des sources signées ou à la préparation. [Références relues](github-hygiene-002/references-apres.csv)
+Le SHA de `main` est `c8778c8789523920358397c980a2b5b0eab995de`. Le candidat `e6ae7f08949e9c67aee8551ba14a9548a8d9649f` et les branches graphiques actives restent présents. Les têtes retirées restent restituables via leurs archives. [Inventaire final des références](github-hygiene-002/references-finales.csv) · [Relevé avant suppression](github-hygiene-002/references-apres.csv)
 
 Les archives ont été vérifiées sur GitHub comme tags annotés résolus sur leur commit attendu. [Contrôle des tags](https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46965484708) · [Registre des archives](github-hygiene-002/archives.csv)
 
@@ -38,9 +38,9 @@ Les catégories finales A, B, C, D, E et F comptent respectivement 14, 5, 8, 1, 
 
 Les PR [\#28](https://github.com/pierre22400/scenevibe-tv-companion/pull/28), [\#34](https://github.com/pierre22400/scenevibe-tv-companion/pull/34), [\#35](https://github.com/pierre22400/scenevibe-tv-companion/pull/35), [\#40](https://github.com/pierre22400/scenevibe-tv-companion/pull/40), [\#41](https://github.com/pierre22400/scenevibe-tv-companion/pull/41), [\#43](https://github.com/pierre22400/scenevibe-tv-companion/pull/43), [\#45](https://github.com/pierre22400/scenevibe-tv-companion/pull/45), [\#47](https://github.com/pierre22400/scenevibe-tv-companion/pull/47), [\#48](https://github.com/pierre22400/scenevibe-tv-companion/pull/48), [\#49](https://github.com/pierre22400/scenevibe-tv-companion/pull/49), [\#50](https://github.com/pierre22400/scenevibe-tv-companion/pull/50), [\#51](https://github.com/pierre22400/scenevibe-tv-companion/pull/51), [\#52](https://github.com/pierre22400/scenevibe-tv-companion/pull/52), [\#53](https://github.com/pierre22400/scenevibe-tv-companion/pull/53), [\#54](https://github.com/pierre22400/scenevibe-tv-companion/pull/54), [\#55](https://github.com/pierre22400/scenevibe-tv-companion/pull/55) ont été closes individuellement. Les commits et les raisons de clôture sont dans le [journal](github-hygiene-002/journal-clotures.csv). GitHub n’a enregistré aucune fusion sur ces clôtures.
 
-Les 21 propositions de suppression figurent avec leur SHA attendu et leur archive dans [la liste soumise à accord](github-hygiene-002/branches-proposees.csv). Le [plan exhaustif](github-hygiene-002/plan-suppression.csv) couvre également les branches conservées. Le statut des PR et les dépendances CI explicites ont été relus avant constitution de cette liste. Obtenir un accord groupé de Pierre sur la liste proposée, puis revérifier l’état distant, les PR et les dépendances avant suppression. [Journal des suppressions](github-hygiene-002/journal-suppressions.csv)
+Pierre a approuvé la liste versionnée. GitHub a supprimé les 21 références sur les 21 approuvées. La dernière lecture a contrôlé les SHA, les tags annotés, les PR ouvertes et les dépendances CI et Vercel. Le contrôle `pre-push` a comparé chaque SHA annoncé par le serveur au SHA approuvé. La comparaison finale confirme que seules les branches listées ont disparu, que les tags et les Releases sont intacts et que les PR ouvertes ont conservé leurs références. [Liste approuvée](https://github.com/pierre22400/scenevibe-tv-companion/blob/b25b09f2e71bacd5c583a4bce26021d6c3156fad/docs/github-hygiene-002/branches-proposees.csv) · [Journal des suppressions](github-hygiene-002/journal-suppressions.csv) · [Plan exhaustif](github-hygiene-002/plan-suppression.csv) · [Run GitHub](https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46972989991) · [Preuve du lot](https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46972989991/artifacts/15655038946)
 
-L’alias Preview 005 reste associé au déploiement `dpl_CB3ExF2uFbMzXkELm5mdRHVuTkqr`. Le point de contrôle a renvoyé HTTP 200, scope `PROTOTYPE_005_PREVIEW` et commit `62def256745163d4305ff0d51e715268bfaa5758` après les opérations. Le relevé Vercel n’a trouvé aucun déploiement sur la branche d’archive Cloud.
+L’alias Preview 005 a été relu avant et après les suppressions. Il est associé au déploiement `dpl_CB3ExF2uFbMzXkELm5mdRHVuTkqr`. Le point de contrôle a renvoyé HTTP 200, scope `PROTOTYPE_005_PREVIEW` et commit `62def256745163d4305ff0d51e715268bfaa5758` après les opérations. Le relevé Vercel n’a trouvé aucun déploiement sur la branche d’archive Cloud. L’audit WEB PERFORMANCE AUDIT 001 reste planifié au 3 décembre 2026 à 4 h, heure de Paris.
 
 ## Sources et intégration
 
@@ -79,4 +79,4 @@ La branche `kiro/scenevibe-multiplatform-product-ux-002` et les références Ban
 
 ## Protection et méthode de travail
 
-Au début de la campagne, `main` n’avait pas de protection active. Le dépôt public permet les protections GitHub. La règle `SceneVibe Companion main` est préparée sur la branche par défaut, actuellement `main`. Elle exige une PR avec zéro revue obligatoire et bloque la suppression et le force push. Le contrôle automatique d’approbation a bloqué sa création avant enregistrement, car cette règle persistante refuse les mises à jour directes. GitHub a renvoyé zéro ruleset actif après le contrôle. Obtenir l’autorisation explicite de Pierre avant activation. Vérifier la CI pertinente lors de la promotion. Un statut CI absent sur cet ancien `main` empêcherait la première intégration s’il était rendu obligatoire immédiatement. Conserver une branche de travail par campagne. À sa fin, qualifier, livrer, documenter, intégrer, archiver et clore. Demander un accord groupé avant toute suppression proposée dans le cadre de cette campagne.
+La règle [SceneVibe Companion main](https://github.com/pierre22400/scenevibe-tv-companion/settings/rules/28605348) est active sur la branche par défaut, actuellement `main`. GitHub exige une PR, interdit la suppression et les force-push et fixe le minimum de revues obligatoires à zéro. Les vérifications CI de la qualification restent documentées et seront relues avant promotion. Aucun contrôle CI supplémentaire ne bloque l’intégration. Conserver une branche de travail par campagne. À sa fin, qualifier, livrer, documenter, intégrer, archiver et clore. Demander un accord groupé avant toute nouvelle suppression.

@@ -1,0 +1,252 @@
+{
+  "artifact": 15655038946,
+  "zipSHA": "ea951cce0d450a3348534d99d57d99de49962db816d45a5c954aff4e38dcac67",
+  "repository": "pierre22400/scenevibe-tv-companion",
+  "approval": "b25b09f2e71bacd5c583a4bce26021d6c3156fad",
+  "run": "46972989991",
+  "checked_at": "2026-12-02T21:19:07.866161+00:00",
+  "push_success": true,
+  "archives_intact": true,
+  "retained_intact": true,
+  "branches": [
+    {
+      "branch": "audit/scenevibe-e5-l0-l1-work-036",
+      "sha": "7ba18d2e94eab1f31e6f1e942cb358e464230380",
+      "tag": "archive/hygiene002/audit/scenevibe-e5-l0-l1-work-036",
+      "category": "C",
+      "before": "7ba18d2e94eab1f31e6f1e942cb358e464230380",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "fix/notification-access-status-001",
+      "sha": "46ebc735e70fb9e08b899ed8a7aee05aefbdcdd4",
+      "tag": "archive/hygiene002/fix/notification-access-status-001",
+      "category": "C",
+      "before": "46ebc735e70fb9e08b899ed8a7aee05aefbdcdd4",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "kiro/tv-release-hardening-0.8.2-001",
+      "sha": "e8a71f838aa0c883933c6cdf08418092c267c361",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "e8a71f838aa0c883933c6cdf08418092c267c361",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/android-tv-overlay-poc-001",
+      "sha": "aad41dda0d3ecc92342017e8b7dc8a8888f80843",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "aad41dda0d3ecc92342017e8b7dc8a8888f80843",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/finaltrack-media-sender-001",
+      "sha": "d159ff77a90e5ed3d7e9072ca01284724e2ca061",
+      "tag": "archive/hygiene002/work/finaltrack-media-sender-001",
+      "category": "C",
+      "before": "d159ff77a90e5ed3d7e9072ca01284724e2ca061",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/kiro-audio-001-phase-a-audit-architecture-001",
+      "sha": "daa1b7bae50df64544be95f58b98e5a2870f2e9a",
+      "tag": "archive/hygiene002/work/kiro-audio-001-phase-a-audit-architecture-001",
+      "category": "C",
+      "before": "daa1b7bae50df64544be95f58b98e5a2870f2e9a",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/mediasession-finaltrack-scheduler-001",
+      "sha": "b16f12751f7215520e1d14f0123a5ce5a01d8612",
+      "tag": "archive/hygiene002/work/mediasession-finaltrack-scheduler-001",
+      "category": "C",
+      "before": "b16f12751f7215520e1d14f0123a5ce5a01d8612",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/mediasession-probe-001",
+      "sha": "a99ec5a137b1209d2b907304b37fa1991113d586",
+      "tag": "archive/hygiene002/work/mediasession-probe-001",
+      "category": "C",
+      "before": "a99ec5a137b1209d2b907304b37fa1991113d586",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/overlay-manifest-foundation-0.10a-tv-001",
+      "sha": "6167fa729d59e2de0035682a5cf7df9f4782cc9b",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "6167fa729d59e2de0035682a5cf7df9f4782cc9b",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-cloud-android-tv-002",
+      "sha": "bca3df66004fa2006ed5afdf81e1a7322ffd37b2",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "bca3df66004fa2006ed5afdf81e1a7322ffd37b2",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-cloud-resource-optimization-001d",
+      "sha": "9c2f42ce47881924d29809dadf4584a6906226ac",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "9c2f42ce47881924d29809dadf4584a6906226ac",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-event-driven-architecture-001-study",
+      "sha": "7f7b04b63766bdf78a22ad11cd9a92c8c6df1fe7",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "7f7b04b63766bdf78a22ad11cd9a92c8c6df1fe7",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-event-driven-architecture-002",
+      "sha": "34dbc08b746e8fb5b4524eaff29e726be1f938a7",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "34dbc08b746e8fb5b4524eaff29e726be1f938a7",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-event-driven-architecture-003",
+      "sha": "9b26ec55ac3f9b316c602b8cc330d2f056dbb501",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "9b26ec55ac3f9b316c602b8cc330d2f056dbb501",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-os-m4-tv-installation-001",
+      "sha": "076193a36f93365650fc4416cfd442aa89420463",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "076193a36f93365650fc4416cfd442aa89420463",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-os-m5-scene-event-calendar-001",
+      "sha": "45c97782479f278632d5d19ec0723eb50af59e87",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "45c97782479f278632d5d19ec0723eb50af59e87",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-tv-first-003-native-ci",
+      "sha": "e567309cb44df2bb6eb93ca96d7a34a1a3d0e4a4",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "e567309cb44df2bb6eb93ca96d7a34a1a3d0e4a4",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/scenevibe-tv-first-006-media-observation",
+      "sha": "cd33f3392332115e95bffee419aa51b1d1d557fe",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "cd33f3392332115e95bffee419aa51b1d1d557fe",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/tv-media-overlay-001",
+      "sha": "66a26adfc3ad78872b7443cb01c2b479f2cef675",
+      "tag": "archive/hygiene002/work/tv-media-overlay-001",
+      "category": "C",
+      "before": "66a26adfc3ad78872b7443cb01c2b479f2cef675",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/tv-post-qualification-hygiene-001",
+      "sha": "4c0dcd31ce277718b59302c3c11b864afc62b2a8",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "4c0dcd31ce277718b59302c3c11b864afc62b2a8",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "work/tv-recovery-observability-001",
+      "sha": "ad51cf3e3b06fedd888eef0b464394af0a1df24c",
+      "tag": "archive/consolidation005a-before-hygiene002-20261202",
+      "category": "A",
+      "before": "ad51cf3e3b06fedd888eef0b464394af0a1df24c",
+      "after": null,
+      "status": "supprimée"
+    }
+  ],
+  "approved_plan_url": "https://github.com/pierre22400/scenevibe-tv-companion/blob/b25b09f2e71bacd5c583a4bce26021d6c3156fad/docs/github-hygiene-002/branches-proposees.csv",
+  "verified_with_github": {
+    "exactRemoved": true,
+    "retained": true,
+    "tags": true,
+    "releases": true,
+    "pr": true,
+    "main": true,
+    "mainProtected": true,
+    "candidate": true
+  },
+  "github_counts": {
+    "before": 82,
+    "after": 61,
+    "open_pr": 15,
+    "releases": 4,
+    "tags": 21
+  },
+  "qualification_references": {
+    "main": "c8778c8789523920358397c980a2b5b0eab995de",
+    "candidate": "e6ae7f08949e9c67aee8551ba14a9548a8d9649f",
+    "preview": {
+      "http": 200,
+      "scope": "PROTOTYPE_005_PREVIEW",
+      "commit": "62def256745163d4305ff0d51e715268bfaa5758",
+      "deployment": "dpl_CB3ExF2uFbMzXkELm5mdRHVuTkqr",
+      "origin": "https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app"
+    }
+  },
+  "main_ruleset": {
+    "id": 28605348,
+    "name": "SceneVibe Companion main",
+    "enforcement": "active",
+    "target": "branch",
+    "conditions": {
+      "ref_name": {
+        "exclude": [],
+        "include": [
+          "~DEFAULT_BRANCH"
+        ]
+      }
+    },
+    "types": [
+      "deletion",
+      "non_fast_forward",
+      "pull_request"
+    ],
+    "requiredReviews": 0,
+    "bypassCount": 0
+  }
+}
