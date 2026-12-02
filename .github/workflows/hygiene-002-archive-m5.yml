@@ -1,0 +1,29 @@
+# Archive le matériel signé déjà qualifié et les références Git antérieures.
+name: SceneVibe Hygiene 002 archive M5
+
+on:
+  push:
+    branches: [work/scenevibe-github-hygiene-002-archives]
+    paths: [.github/workflows/hygiene-002-archive-m5.yml]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: scenevibe-hygiene-002-archive-m5
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Verify the original M5 artifacts and archive them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash qualification/hygiene002/archive-m5.sh
