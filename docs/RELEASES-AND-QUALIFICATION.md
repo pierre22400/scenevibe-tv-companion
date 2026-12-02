@@ -29,3 +29,12 @@ Les mesures réseau de la qualification hébergée concernent le banc AVD. La me
 ## Cloud compatible
 
 La Preview 005 utilisée par Studio, le catalogue et le Companion sert `62def256745163d4305ff0d51e715268bfaa5758`. Le scope de qualification est `PROTOTYPE_005_PREVIEW`. Vérifier le commit servi avant toute qualification liée à un changement de référence. [Point de contrôle](https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app/api/qualification/autonomous/studio-build)
+
+## Conservation des journaux de qualification
+
+Les deux ZIP de preuves Android ont été conservés à l’identique dans l’espace propriétaire. Leurs rapports et les vingt contrôles restent versionnés sur GitHub.
+
+| ZIP d’origine | SHA-256 | Expiration de l’artefact Actions, heure de Paris |
+|---|---|---|
+| `scenevibe-005a-android-proof.zip` | `8950b73d542e9db2e3b85da6802c9dad7e17a5098af372d284bc7c5d7472d9da` | 1er janvier 2027, 11 h 05 |
+| `sv005a-hosted-android-proof.zip` | `7edc6a297a6085b14e6f5ebb7ab20d9811b22a290e12d13c47bbd1b36b0b8871` | 1er janvier 2027, 16 h 00 |

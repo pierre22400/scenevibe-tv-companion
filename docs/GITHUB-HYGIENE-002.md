@@ -9,13 +9,38 @@ Inventaire initial du 2 décembre 2026. Pour chaque branche d’origine les fich
 | PR historiques, ouvertes incluses | 53 |
 | Commits d’avance du candidat sur `main` | 173 |
 | Commits de retard du candidat sur `main` | 0 |
-| Branches A, B, C, D, E, F | 14 / 5 / 8 / 1 / 49 / 1 |
+| Branches A, B, C, D, E, F au premier relevé | 14 / 5 / 8 / 1 / 49 / 1 |
 | Têtes à archiver sous leur nom historique | 14 |
 | PR identifiées pour clôture après vérification | 16 |
 
 Les références exactes et les conclusions figurent dans [l’inventaire par branche](github-hygiene-002/branches.csv), [les commits uniques](github-hygiene-002/commits-uniques.json), [le tableau des PR](github-hygiene-002/pull-requests.csv), [le plan de suppression](github-hygiene-002/plan-suppression.csv) et [l’inventaire Actions](github-hygiene-002/actions.json). Les écarts Git sont calculés par rapport au candidat 005-A. La branche d’origine est indiquée quand une PR permet de l’inférer. Le point de divergence Git reste dans une colonne distincte.
 
 A désigne une branche dont les commits appartiennent déjà au candidat. B désigne une qualification historique. C correspond à un travail divergent destiné à l’archive. D signale un chantier à préserver. E désigne une dépendance technique. F préserve un travail explicitement refusé. Un commit intégré reste conservé si un système dépend encore du nom de la branche.
+
+## Bilan après clôture des PR
+
+| Indicateur | Départ | Après |
+|---|---:|---:|
+| Branches distantes | 78 | 82 |
+| PR ouvertes | 31 | 15 |
+| PR clôturées par cette campagne | 0 | 16 |
+| Tags historiques sur des têtes de branches | 0 | 14 |
+| Tags de sauvegarde des trois références de départ | 0 | 3 |
+| Releases publiées | 0 | 4 |
+| Branches supprimées | 0 | 0 |
+| Commits historiques perdus | 0 | 0 |
+
+La branche `main` est toujours à `c8778c8789523920358397c980a2b5b0eab995de`. Toutes les têtes d’origine restent accessibles avec leur SHA initial. Les 4 références nouvelles servent à l’archivage, à l’ancrage des sources signées ou à la préparation. [Références relues](github-hygiene-002/references-apres.csv)
+
+Les archives ont été vérifiées sur GitHub comme tags annotés résolus sur leur commit attendu. [Contrôle des tags](https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46965484708) · [Registre des archives](github-hygiene-002/archives.csv)
+
+Les catégories finales A, B, C, D, E et F comptent respectivement 14, 5, 8, 1, 49, 1 branches d’origine. L’analyse couvre 86 versions de 53 fichiers workflows sur les 78 têtes d’origine. L’inventaire Actions inclut 54 workflows enregistrés et 212 artefacts encore disponibles au moment de la collecte.
+
+Les PR [\#28](https://github.com/pierre22400/scenevibe-tv-companion/pull/28), [\#34](https://github.com/pierre22400/scenevibe-tv-companion/pull/34), [\#35](https://github.com/pierre22400/scenevibe-tv-companion/pull/35), [\#40](https://github.com/pierre22400/scenevibe-tv-companion/pull/40), [\#41](https://github.com/pierre22400/scenevibe-tv-companion/pull/41), [\#43](https://github.com/pierre22400/scenevibe-tv-companion/pull/43), [\#45](https://github.com/pierre22400/scenevibe-tv-companion/pull/45), [\#47](https://github.com/pierre22400/scenevibe-tv-companion/pull/47), [\#48](https://github.com/pierre22400/scenevibe-tv-companion/pull/48), [\#49](https://github.com/pierre22400/scenevibe-tv-companion/pull/49), [\#50](https://github.com/pierre22400/scenevibe-tv-companion/pull/50), [\#51](https://github.com/pierre22400/scenevibe-tv-companion/pull/51), [\#52](https://github.com/pierre22400/scenevibe-tv-companion/pull/52), [\#53](https://github.com/pierre22400/scenevibe-tv-companion/pull/53), [\#54](https://github.com/pierre22400/scenevibe-tv-companion/pull/54), [\#55](https://github.com/pierre22400/scenevibe-tv-companion/pull/55) ont été closes individuellement. Les commits et les raisons de clôture sont dans le [journal](github-hygiene-002/journal-clotures.csv). GitHub n’a enregistré aucune fusion sur ces clôtures.
+
+Les 21 propositions de suppression figurent avec leur SHA attendu et leur archive dans [la liste soumise à accord](github-hygiene-002/branches-proposees.csv). Le [plan exhaustif](github-hygiene-002/plan-suppression.csv) couvre également les branches conservées. Le statut des PR et les dépendances CI explicites ont été relus avant constitution de cette liste. Obtenir un accord groupé de Pierre sur la liste proposée, puis revérifier l’état distant, les PR et les dépendances avant suppression. [Journal des suppressions](github-hygiene-002/journal-suppressions.csv)
+
+L’alias Preview 005 reste associé au déploiement `dpl_CB3ExF2uFbMzXkELm5mdRHVuTkqr`. Le point de contrôle a renvoyé HTTP 200, scope `PROTOTYPE_005_PREVIEW` et commit `62def256745163d4305ff0d51e715268bfaa5758` après les opérations. Le relevé Vercel n’a trouvé aucun déploiement sur la branche d’archive Cloud.
 
 ## Sources et intégration
 
