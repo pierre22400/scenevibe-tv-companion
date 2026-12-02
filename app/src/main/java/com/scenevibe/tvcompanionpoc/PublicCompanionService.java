@@ -12,6 +12,8 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import java.io.FileDescriptor;
+import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -34,6 +36,8 @@ import org.json.JSONObject;
 public final class PublicCompanionService extends Service {
     private static final String MANUAL_LIBRARY = "com.scenevibe.tvcompanionpoc.MANUAL_LIBRARY";
     private static final String MANUAL_INBOX = "com.scenevibe.tvcompanionpoc.MANUAL_INBOX";
+    private static final String LOCAL_TRACK_COMMAND = "scenevibe.localTrackCommand";
+    private static final String LOCAL_TRACK_EPOCH = "scenevibe.localTrackEpoch";
     private static PublicCompanionService manualService;
     private static List<ManualOffer> manualOffers = Collections.emptyList();
     private static String inboxStatus = "";
@@ -70,15 +74,29 @@ public final class PublicCompanionService extends Service {
             inboxStatus = "Arrête les commentaires en cours avant de changer de Track.";
             return;
         }
+        if (BuildConfig.STABILIZATION_005A && !TvFirst009TextServiceOwner.acceptsManualChoice(TvFirst009TextServiceOwner.manualChoiceEpoch())) return;
         if (offer.scope() == TvEventChannel.Scope.STUDIO) {
-            if (studio != null) studio.chooseManual(offer.payload());
+            if (studio != null) {
+                if(!BuildConfig.STABILIZATION_005A) studio.chooseManual(offer.payload());
+                else {
+                    ManualTrackDownload005a progress=ManualTrackDownload005a.begin(offer.title());
+                    if(progress==null)return;
+                    inboxStatus="";
+                    studio.chooseManual(offer.payload(),progress,ready->{
+                        if(serviceDestroyed)return;
+                        if(ready)removeManualOffer(offer);
+                    });
+                }
+            }
             return;
         }
         PublicCompanionOwner receiver = offer.scope() == TvEventChannel.Scope.HISTORICAL ? historical : owner;
         if (receiver == null) return;
+        ManualTrackDownload005a progress=BuildConfig.STABILIZATION_005A?ManualTrackDownload005a.begin(offer.title()):null;
+        if (BuildConfig.STABILIZATION_005A && progress==null)return;
         selecting = receiver;
-        inboxStatus = "Préparation de la Track…";
-        receiver.chooseManual(offer.payload(), () -> {
+        inboxStatus = BuildConfig.STABILIZATION_005A?"":"Préparation de la Track…";
+        receiver.chooseManual(offer.payload(),progress,TvFirst009TextServiceOwner.manualChoiceEpoch(), () -> {
             if (serviceDestroyed) return;
             selecting = null;
             inboxStatus = receiver.status();
@@ -86,11 +104,16 @@ public final class PublicCompanionService extends Service {
                     && entry.state == PublicLibraryEntry.State.VERIFIED)) {
                 PublicCompanionOwner previous = receiver == owner ? historical : owner;
                 if (previous != null) previous.dropSupersededLocalTrack();
-                List<ManualOffer> remaining = new ArrayList<>(manualOffers);
-                remaining.remove(offer);
-                manualOffers = Collections.unmodifiableList(remaining);
+                removeManualOffer(offer);
             }
         });
+    }
+
+    /** Retire seulement l'offre dont le cache a été authentiquement confirmé. */
+    private static void removeManualOffer(ManualOffer offer) {
+        List<ManualOffer> remaining=new ArrayList<>(manualOffers);
+        remaining.remove(offer);
+        manualOffers=Collections.unmodifiableList(remaining);
     }
     private static volatile List<PublicCompanionOwner> libraryOwners=Collections.emptyList();
     private static volatile String failure="";
@@ -171,10 +194,26 @@ public final class PublicCompanionService extends Service {
     static void resumeAcquired(android.content.Context context) {
         if (!BuildConfig.PUBLIC_ACQUISITION_003) return;
         try {
-            context.startForegroundService(new Intent(context,PublicCompanionService.class).setAction(RESUME_ACQUIRED));
+            Intent request=new Intent(context,PublicCompanionService.class).setAction(RESUME_ACQUIRED);
+            if(BuildConfig.STABILIZATION_005A)request.putExtra(LOCAL_TRACK_EPOCH,TvFirst009TextServiceOwner.manualChoiceEpoch());
+            context.startForegroundService(request);
         } catch (RuntimeException unavailable) {
             android.util.Log.i("SceneVibePublic","PUBLIC_ACQUISITION_START_UNAVAILABLE");
         }
+    }
+
+    /** Arme une ligne précise après un clic explicite et transmet seulement une génération locale. */
+    static void chooseAcquired(Context context,String command) {
+        if(!BuildConfig.STABILIZATION_005A){resumeAcquired(context);return;}
+        if(ManualTrackDownload005a.busy() || !TvFirst009TextServiceOwner.manualLocalChoiceAvailable()){
+            inboxStatus="Une autre Track est active ou en préparation. Réessaie après sa désactivation.";
+            return;
+        }
+        try {
+            inboxStatus="";
+            context.startForegroundService(new Intent(context,PublicCompanionService.class).setAction(RESUME_ACQUIRED)
+                    .putExtra(LOCAL_TRACK_COMMAND,command).putExtra(LOCAL_TRACK_EPOCH,TvFirst009TextServiceOwner.manualChoiceEpoch()));
+        } catch(RuntimeException refused) {inboxStatus="Sélection locale indisponible · réessaie.";}
     }
 
     /** Expose le repli local séparé des réglages d'association ou de cache. */
@@ -224,6 +263,7 @@ public final class PublicCompanionService extends Service {
         });
         power = new TvCloudPowerMonitor(this, main, standby -> {
             polling.setStandby(standby, BuildConfig.EVENT_004_GATEWAY.isEmpty());
+            TvFirst009TextServiceOwner.manualPowerChanged(standby);
             if (BuildConfig.MANUAL_INBOX_004C) return;
             if (standby) {
                 eventMain.removeCallbacks(groupedWake);
@@ -361,7 +401,7 @@ public final class PublicCompanionService extends Service {
 
     /** Réunit une seule fois les identités locales, uniquement à l'ouverture ou à l'actualisation. */
     private void readManualInbox() {
-        if (eventBusy || selecting != null) return;
+        if (eventBusy || selecting != null || BuildConfig.STABILIZATION_005A && ManualTrackDownload005a.busy()) return;
         if (!polling.gate().permitsNetwork()) {
             inboxStatus = "Connexion indisponible · tu peux jouer une Track locale.";
             return;
@@ -488,8 +528,19 @@ public final class PublicCompanionService extends Service {
             failure="Catalogue public non configuré dans cet environnement.";
         }
         if (localOnly) {
-            if (historical!=null) historical.resumeLocalAcquisition();
-            if (owner!=null) owner.resumeLocalAcquisition();
+            if(BuildConfig.STABILIZATION_005A) {
+                String command=intent.getStringExtra(LOCAL_TRACK_COMMAND);
+                long epoch=intent.getLongExtra(LOCAL_TRACK_EPOCH,-1);
+                if(TvFirst009TextServiceOwner.acceptsManualChoice(epoch)){
+                    for(PublicCompanionOwner receiver:Arrays.asList(owner,historical)){
+                        if(receiver!=null && (command==null || receiver.library().stream().anyMatch(entry->entry.command.equals(command))))
+                            receiver.resumeLocalAcquisition(command,epoch,()->{if(!serviceDestroyed)inboxStatus=receiver.status();});
+                    }
+                }
+            } else {
+                if (historical!=null) historical.resumeLocalAcquisition();
+                if (owner!=null) owner.resumeLocalAcquisition();
+            }
         }
         try {
             if(!localOnly && studio==null && !BuildConfig.STUDIO_PRIVATE_ORIGIN.isEmpty()
@@ -514,6 +565,13 @@ public final class PublicCompanionService extends Service {
     }
     /** Aucun client externe ne peut se lier au service ou récupérer son credential. */
     @Override public IBinder onBind(Intent intent){return null;}
+
+    /** Mesure le UID propriétaire directement, à travers la commande Android dumpsys existante. */
+    @Override protected void dump(FileDescriptor fd,PrintWriter writer,String[] args) {
+        if(BuildConfig.STABILIZATION_005A && args!=null && args.length==1 && "scenevibe-network-005a".equals(args[0]))
+            SceneVibeNetwork005a.dump(writer);
+        else super.dump(fd,writer,args);
+    }
     /** Ferme le worker avant de retirer le propriétaire observable. */
     @Override public void onDestroy(){serviceDestroyed=true;
         if (manualService == this) { manualService = null; manualOffers = Collections.emptyList(); inboxStatus = ""; }

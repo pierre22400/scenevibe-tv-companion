@@ -219,7 +219,10 @@ final class TvEventGateway004 implements AutoCloseable {
         gate.requireNetwork();
         Request request = new Request.Builder().url(origin + "/api/event-driven004/" + phase)
                 .header("Origin", origin).post(RequestBody.create(data.toString(), JSON)).build();
+        String transport="inbox".equals(phase)?"inbox":"gateway";
+        SceneVibeNetwork005a.attempt(transport);
         try (Response response = client.newCall(request).execute()) {
+            SceneVibeNetwork005a.reply(transport,response.code());
             if (!response.isSuccessful() || response.body() == null || response.body().contentLength() > RESPONSE_LIMIT)
                 throw new IllegalStateException("EVENT_004_HTTP_" + response.code());
             ByteArrayOutputStream out = new ByteArrayOutputStream();

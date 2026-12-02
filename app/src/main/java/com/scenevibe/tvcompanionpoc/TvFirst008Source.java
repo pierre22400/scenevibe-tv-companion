@@ -308,13 +308,25 @@ public final class TvFirst008Source implements TvAccountSource {
 
     /** Exercise the exact TV selection callback with a test-local trusted TLS boundary on Android. */
     void downloadMultimedia(String publicationId,java.util.function.Consumer<MultimediaPrivateCache.Prepared> result,MultimediaCloudClient.Port port) {
+        downloadMultimedia(publicationId,result,port,null,null);
+    }
+
+    /** Surveille une demande privée explicite avec ses callbacks de cache et de terminaison. */
+    void downloadMultimedia(String publicationId,java.util.function.Consumer<MultimediaPrivateCache.Prepared> result,
+            ManualTrackDownload005a progress,java.util.function.Consumer<Boolean> done) {
+        downloadMultimedia(publicationId,result,multimediaPort(),progress,done);
+    }
+
+    /** Partage le téléchargement et la réservation d'origine entre le banc et le panneau. */
+    private void downloadMultimedia(String publicationId,java.util.function.Consumer<MultimediaPrivateCache.Prepared> result,
+            MultimediaCloudClient.Port port,ManualTrackDownload005a progress,java.util.function.Consumer<Boolean> done) {
         TvFirst008Wire.uuid(publicationId);
         multimediaWork(()->{
-            if (!studioQ2) return new MultimediaAndroidBridge(context,this,port).fetch(publicationId);
+            if (!studioQ2) return new MultimediaAndroidBridge(context,this,port,progress).fetch(publicationId);
             if (!TvFirst009TextServiceOwner.beginStudioCacheSwitch()) return null;
-            try { return new MultimediaAndroidBridge(context,this,port).fetch(publicationId); }
+            try { return new MultimediaAndroidBridge(context,this,port,progress).fetch(publicationId); }
             finally {TvFirst009TextServiceOwner.endStudioCacheSwitch();}
-        },result);
+        },result,false,done);
     }
 
     /** Poll Q2 using the current grant, with no implicit MEDIA activation. */
@@ -333,8 +345,17 @@ public final class TvFirst008Source implements TvAccountSource {
 
     /** Fetch the exact Studio request on the existing serial worker. */
     void receiveStudioPrivate(StudioPrivateCommand command,java.util.function.Consumer<MultimediaPrivateCache.Prepared> result) {
-        if(!studioQ2 || command==null || command.id==null)return;
-        multimediaWork(()->new MultimediaAndroidBridge(context,this,multimediaPort()).receive(command),result);
+        receiveStudioPrivate(command,result,null,null);
+    }
+
+    /** Expose la fin de la livraison privée même si le worker est refusé ou interrompu. */
+    void receiveStudioPrivate(StudioPrivateCommand command,java.util.function.Consumer<MultimediaPrivateCache.Prepared> result,
+            ManualTrackDownload005a progress,java.util.function.Consumer<Boolean> done) {
+        if(!studioQ2 || command==null || command.id==null) {
+            if(done!=null) done.accept(false);
+            return;
+        }
+        multimediaWork(()->new MultimediaAndroidBridge(context,this,multimediaPort(),progress).receive(command),result,false,done);
     }
 
     /** Record an exact retry before receipt, without changing a live MEDIA reference. */

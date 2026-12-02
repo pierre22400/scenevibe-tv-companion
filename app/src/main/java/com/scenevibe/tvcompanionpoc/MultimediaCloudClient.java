@@ -59,8 +59,21 @@ final class MultimediaCloudClient {
     }
 
     private final Session session;private final Port port;
+    private final ManualTrackDownload005a progress;
     /** Capture explicit collaborators only; construction performs no HTTP or secret read. */
-    MultimediaCloudClient(Session session,Port port) {if(session==null||port==null)throw new IllegalArgumentException("MISSING_TRANSPORT_PORT");this.session=session;this.port=port;}
+    MultimediaCloudClient(Session session,Port port) {this(session,port,null);}
+
+    /** Ajoute un observateur mémoire facultatif, sans état partagé entre transferts. */
+    MultimediaCloudClient(Session session,Port port,ManualTrackDownload005a progress) {
+        if(session==null || port==null)throw new IllegalArgumentException("MISSING_TRANSPORT_PORT");
+        this.session=session;this.port=port;this.progress=progress;
+    }
+
+    /** Le manifeste valide donne le total des MP3, que le cache privé déduplique déjà. */
+    void expectMedia(MultimediaDeliveryProfile profile) {if(progress!=null)progress.expectResources(profile,true);}
+
+    /** Maintient la barre visible pendant la vérification locale et le reçu. */
+    void verifyingMedia() {if(progress!=null)progress.verifying();}
     /** Check cancellation and the current association before every effect. */
     void check() {MultimediaDeliveryProfile.require(session.current(),"DOWNLOAD_CANCELLED_OR_STALE_GENERATION");}
     /** Construct only fixed same-origin paths and encoded query values. */
@@ -80,8 +93,14 @@ final class MultimediaCloudClient {
             MultimediaDeliveryProfile.require(mime.equals(media) && reply.length>=-1 && reply.length<=maximum
                     && (expected<0||reply.length<0||reply.length==expected),"HTTP_MIME_OR_SIZE_REFUSED");
             try(ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
+                boolean mediaBody=progress!=null && ("package".equals(action) || "manifest".equals(action) || "resource".equals(action));
+                if(mediaBody)progress.downloading();
                 byte[] buffer=new byte[8192];int count;
-                while((count=reply.input.read(buffer))!=-1) {check();MultimediaDeliveryProfile.require(bytes.size()+count<=maximum,"HTTP_BYTE_BUDGET");bytes.write(buffer,0,count);}
+                while((count=reply.input.read(buffer))!=-1) {
+                    check();MultimediaDeliveryProfile.require(bytes.size()+count<=maximum,"HTTP_BYTE_BUDGET");
+                    bytes.write(buffer,0,count);
+                    if(mediaBody)progress.received(count);
+                }
                 check();MultimediaDeliveryProfile.require((reply.length<0||bytes.size()==reply.length)
                         && (expected<0||bytes.size()==expected),"HTTP_TRUNCATED");return bytes.toByteArray();
             }

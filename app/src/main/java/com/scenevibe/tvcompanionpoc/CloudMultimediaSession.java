@@ -494,6 +494,11 @@ final class CloudMultimediaSession {
     String audioState(){return audio.state().name();}
     /** Let the existing service retire itself when its admitted lifetime ends. */
     boolean isActive(){return active;}
+
+    /** Distingue un jeton définitivement retiré d'une pause, d'une publicité ou d'une horloge incertaine. */
+    boolean awaitingTrackReselection() {
+        return binding != null && ManualTrackActivation005a.retiredMedia(mediaHold);
+    }
     /** Distingue une session publique des restitutions privées préservées. */
     String publicCommand(){return admission.publicCommand();}
 
@@ -577,7 +582,9 @@ final class CloudMultimediaSession {
                     "Lecture suivie · commentaires désactivés";
         }
         return switch(mediaHold) {
-            case "MEDIA_RESELECT_REQUIRED" -> "Session Prime Video changée · arrête les commentaires puis choisis à nouveau la Track";
+            case "MEDIA_RESELECT_REQUIRED" -> BuildConfig.STABILIZATION_005A
+                    ? "Track à réactiver · choisis à nouveau la Track"
+                    : "Session Prime Video changée · arrête les commentaires puis choisis à nouveau la Track";
             case "MEDIA_STOPPED" -> "Lecture arrêtée · choisis à nouveau la Track pour reprendre";
             case "MEDIA_BUFFERING" -> "Chargement Prime Video · commentaires suspendus";
             case "MEDIA_CLOCK_UNUSABLE","MEDIA_CLOCK_INVALID","OBSERVATION_STALE" -> "Session Prime Video détectée · horloge indisponible";

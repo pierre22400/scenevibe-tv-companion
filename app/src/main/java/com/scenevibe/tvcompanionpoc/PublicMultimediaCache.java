@@ -102,6 +102,12 @@ final class PublicMultimediaCache {
     /** Une nouvelle commande garde ses validations même lorsqu'elle réutilise des octets locaux. */
     Prepared download(PublicCloudClient client, PublicCatalogueCandidate.Binding binding,
             java.util.function.BooleanSupplier active, boolean historical) throws Exception {
+        return download(client,binding,active,historical,null);
+    }
+
+    /** Suit la livraison en mémoire tout en préservant les mêmes vérifications, commit et reçu. */
+    Prepared download(PublicCloudClient client, PublicCatalogueCandidate.Binding binding,
+            java.util.function.BooleanSupplier active, boolean historical, ManualTrackDownload005a progress) throws Exception {
         synchronized(domain==null?directories.writer:domain.writer) {
             synchronized(directories.writer){
                 if(directories.recoveryUncertain)throw new IllegalStateException("PUBLIC_CACHE_ROLLBACK_FAILED");
@@ -116,6 +122,7 @@ final class PublicMultimediaCache {
                                 ? readReusableAcquisition(receipt) : null;
                     }
                     if (candidate!=null && sameRelease(candidate.binding,binding)) {
+                        if(progress!=null)progress.verifying();
                         client.validate(binding);
                         MultimediaDeliveryProfile.require(!active.getAsBoolean(),"PUBLIC_ACTIVE_SESSION");
                         if (!binding.same(candidate.binding) || !matches(binding))
@@ -134,11 +141,11 @@ final class PublicMultimediaCache {
                     public boolean sessionActive(){return active.getAsBoolean();}
                     /** Télécharge les octets originaux publics pour leur conservation exacte. */
                     public byte[] packageBytes(PublicCatalogueCandidate.Binding b) throws Exception {
-                        return raw[0]=client.bytes("package",new JSONObject().put("commandId",b.command));
+                        return raw[0]=client.bytes("package",new JSONObject().put("commandId",b.command),progress);
                     }
                     /** Le manifeste choisit l'identifiant logique, jamais un chemin HTTP libre. */
                     public byte[] resource(PublicCatalogueCandidate.Binding b,String id) throws Exception {
-                        return client.bytes("resource",new JSONObject().put("commandId",b.command).put("resourceId",id));
+                        return client.bytes("resource",new JSONObject().put("commandId",b.command).put("resourceId",id),progress);
                     }
                     /** Publie seulement un ensemble entièrement vérifié. */
                     public void commit(PublicCatalogueCandidate.Binding b,StudioMultimediaPackage track) throws Exception {install(b,raw[0],track);}
@@ -153,7 +160,7 @@ final class PublicMultimediaCache {
                     public void preferences(PublicCatalogueCandidate.Binding b,boolean text,boolean audio){throw new IllegalStateException("ANDROID_OWNER_REQUIRED");}
                 },decoder);
                 try {
-                    candidate.download(binding);
+                    candidate.download(binding,progress);
                     return read();
                 } finally {
                     collect();

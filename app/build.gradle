@@ -15,6 +15,13 @@ def manualInbox004c = providers.gradleProperty("scenevibeManualInbox004c").orEls
 // Le pilote 005 utilise l'alias stable de la Preview pour les deux parcours réseau.
 def prototype005 = providers.gradleProperty("scenevibePrototype005").orElse("false").get() == "true"
 def prototype005Rollback = providers.gradleProperty("scenevibePrototype005Rollback").orElse("false").get() == "true"
+// La v47 restaure le comportement v44 sur la même origine et dans les mêmes caches.
+def stabilization005a = providers.gradleProperty("scenevibeStabilization005a").orElse("false").get() == "true"
+def stabilization005aRollback = providers.gradleProperty("scenevibeStabilization005aRollback").orElse("false").get() == "true"
+if ((stabilization005a || stabilization005aRollback) && (!prototype005 || prototype005Rollback ||
+        stabilization005a && stabilization005aRollback)) {
+    throw new GradleException("SceneVibe 005-A requires exactly one release profile on the consolidated 005 transport")
+}
 def bakedCloudOrigin = prototype005 ? "" : cloudOrigin
 if (manualInbox004c && !event004Gateway) throw new GradleException("SceneVibe 004-C requires the dedicated qualification gateway")
 def eventDriven002Local = providers.gradleProperty("scenevibeEventDriven002Local").orElse("false").get() == "true"
@@ -119,6 +126,7 @@ android {
         buildConfigField "String", "EVENT_004_GATEWAY", '"'+event004Gateway+'"'
         buildConfigField "boolean", "MANUAL_INBOX_004C", "${manualInbox004c}"
         buildConfigField "boolean", "PROTOTYPE_005", "${prototype005}"
+        buildConfigField "boolean", "STABILIZATION_005A", "${stabilization005a}"
         buildConfigField "boolean", "PROTOTYPE_005_ROLLBACK", "${prototype005Rollback}"
         buildConfigField "String", "PUBLIC_VIEWER_ORIGIN", '""'
         buildConfigField "String", "STUDIO_PRIVATE_ORIGIN", '""'
@@ -395,6 +403,14 @@ androidComponents {
             if (event004Gateway) {
                 output.versionCode.set(44)
                 output.versionName.set("0.8.2-event-driven-local-track-v44-qualification")
+            }
+            if (stabilization005a) {
+                output.versionCode.set(46)
+                output.versionName.set("0.8.2-scenevibe-v46-stabilisation-005a")
+            }
+            if (stabilization005aRollback) {
+                output.versionCode.set(47)
+                output.versionName.set("0.8.2-scenevibe-v47-repli-v44")
             }
         }
     }

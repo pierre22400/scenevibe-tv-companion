@@ -145,6 +145,11 @@ final class PublicCompanionOwner implements AutoCloseable {
 
     /** Relit les octets avant toute requête et conserve l'arrêt volontaire du spectateur. */
     private void restoreLocalAcquisition(boolean explicit) throws Exception {
+        restoreLocalAcquisition(explicit,null,0);
+    }
+
+    /** Vérifie le cache et le geste exact avant d'armer une Track, sans découvrir le Cloud. */
+    private void restoreLocalAcquisition(boolean explicit,String selectedCommand,long epoch) throws Exception {
         PublicLocalAcquisition.Receipt receipt=acquisition.read();
         PublicMultimediaCache source;
         PublicMultimediaCache.Prepared ready;
@@ -167,28 +172,43 @@ final class PublicCompanionOwner implements AutoCloseable {
         observeAcquired(ready);
         if (BuildConfig.MANUAL_INBOX_004C && !explicit) return;
         if (viewerPreferences==null) return;
+        if(selectedCommand!=null && !selectedCommand.equals(ready.binding.command)) return;
         viewerPreferences.initialize(legacyPreferences);
-        playAcquired(ready,explicit);
+        boolean accepted=playAcquired(ready,explicit,epoch);
+        if(BuildConfig.STABILIZATION_005A && explicit)
+            status=accepted?"":"Track disponible sur cette TV · sélectionne-la à nouveau pour l’activer.";
     }
 
     /** Arme seulement le cache choisi et retourne l'admission effective du service local. */
-    private boolean playAcquired(PublicMultimediaCache.Prepared ready, boolean explicit) throws Exception {
+    private boolean playAcquired(PublicMultimediaCache.Prepared ready, boolean explicit,long epoch) throws Exception {
         return onMain(()->{
+            if(BuildConfig.STABILIZATION_005A && (!explicit || !TvFirst009TextServiceOwner.acceptsManualChoice(epoch)
+                    || !TvFirst009TextServiceOwner.manualLocalChoiceAvailable())) return false;
             android.content.SharedPreferences playback=context.getSharedPreferences("public001d_playback",0);
             if (explicit && ready.binding.command.equals(playback.getString("stoppedCommand",""))
                     && !playback.edit().remove("stoppedCommand").remove("stoppedVersion").commit()) return false;
             if (ready.binding.command.equals(playback.getString("stoppedCommand",""))
                     || !(viewerPreferences.text() || viewerPreferences.audio())
-                    || TvFirst009TextServiceOwner.publicCommand()!=null || !hasEffectPermissions()
-                    || BuildConfig.MANUAL_INBOX_004C && TvFirst009TextServiceOwner.controlBusy()) return false;
-            return TvFirst009TextServiceOwner.requestPublicStart(context,new PublicRuntimeReference(ready,viewerPreferences,acquisition));
+                    || !hasEffectPermissions() || !BuildConfig.STABILIZATION_005A && (TvFirst009TextServiceOwner.publicCommand()!=null
+                    || BuildConfig.MANUAL_INBOX_004C && TvFirst009TextServiceOwner.controlBusy())) return false;
+            return TvFirst009TextServiceOwner.requestPublicStart(context,
+                    new PublicRuntimeReference(ready,viewerPreferences,acquisition),BuildConfig.STABILIZATION_005A && explicit);
         });
     }
 
     /** Télécharge uniquement la commande sélectionnée au D-pad et ouvre la restitution après le vrai reçu. */
     void chooseManual(JSONObject choice, Runnable completed) {
-        if (closed || !BuildConfig.MANUAL_INBOX_004C) return;
+        chooseManual(choice,null,0,completed);
+    }
+
+    /** Une réception commencée avant la veille peut se terminer sans armer automatiquement le cache. */
+    void chooseManual(JSONObject choice,ManualTrackDownload005a progress,long epoch,Runnable completed) {
+        if (closed || !BuildConfig.MANUAL_INBOX_004C) {
+            if(progress!=null){progress.finish(false);main.post(completed);}
+            return;
+        }
         worker.execute(() -> {
+            boolean available=false;
             try {
                 JSONObject identity = client.identity();
                 if (identity == null) throw new IllegalStateException("PUBLIC_PAIR_REQUIRED");
@@ -204,22 +224,40 @@ final class PublicCompanionOwner implements AutoCloseable {
                 status="Téléchargement et vérification TXT/AUDIO…";
                 var source = new PublicMultimediaCache(context,binding.generation,acquisition);
                 var ready = "requested".equals(admitted.getString("state"))
-                        ? source.download(manualClient,binding,this::sessionBusy,historical)
+                        ? source.download(manualClient,binding,this::sessionBusy,historical,progress)
                         : source.confirmInstalled(binding,historical);
                 if(ready == null) throw new IllegalStateException("PUBLIC_SELECTION_UNAVAILABLE");
                 observeAcquired(ready);
+                available=true;
                 viewerPreferences.initialize(null);
-                status = playAcquired(ready,true)
-                        ? "Track sélectionnée · attente du média compatible."
+                status = playAcquired(ready,true,epoch)
+                        ? (BuildConfig.STABILIZATION_005A?"":"Track sélectionnée · attente du média compatible.")
                         : "Track vérifiée et disponible dans les Tracks locales.";
             } catch (Exception unavailable) { status="Envoi indisponible · actualise la boîte et réessaie."; }
-            finally { main.post(completed); }
+            finally {
+                if(progress!=null)progress.finish(available);
+                main.post(completed);
+            }
         });
     }
 
     /** Rouvre le fichier et la preuve depuis le worker sans déclencher son slot réseau. */
     void resumeLocalAcquisition() {
+        if(BuildConfig.STABILIZATION_005A) {
+            resumeLocalAcquisition(null,TvFirst009TextServiceOwner.manualChoiceEpoch(),()->{});
+            return;
+        }
         restoreOnly(true);
+    }
+
+    /** Rejoue exclusivement la ligne vérifiée choisie sur cette TV et publie le résultat observable. */
+    void resumeLocalAcquisition(String command,long epoch,Runnable completed) {
+        if(acquisition==null || closed) return;
+        worker.execute(()->{
+            try {restoreLocalAcquisition(true,command,epoch);}
+            catch(Exception unavailable){status="Track locale indisponible · vérifie la Track et réessaie.";}
+            finally {main.post(completed);}
+        });
     }
 
     /** Restaure aussi au démarrage avant tout événement de distribution. */

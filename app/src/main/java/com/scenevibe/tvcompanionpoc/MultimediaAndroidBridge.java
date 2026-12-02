@@ -20,8 +20,14 @@ final class MultimediaAndroidBridge {
     }
     /** Bind only a qualification network seam while retaining actual Android storage and MediaCodec. */
     MultimediaAndroidBridge(Context context,TvFirst008Source source,MultimediaCloudClient.Port port) throws Exception {
+        this(context,source,port,null);
+    }
+
+    /** Transmet la progression optionnelle au même client privé validé. */
+    MultimediaAndroidBridge(Context context,TvFirst008Source source,MultimediaCloudClient.Port port,
+            ManualTrackDownload005a progress) throws Exception {
         this.source=source;session=source.multimediaSession();
-        client=new MultimediaCloudClient(session,port);
+        client=new MultimediaCloudClient(session,port,progress);
         cache=cache(context,session.generation(),source.usesPrototype005Cache());
     }
 

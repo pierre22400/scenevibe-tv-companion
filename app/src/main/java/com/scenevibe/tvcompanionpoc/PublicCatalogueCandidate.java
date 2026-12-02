@@ -129,9 +129,15 @@ final class PublicCatalogueCandidate {
 
     /** Télécharge et valide l'ensemble ; une panne ou session active interdit le commit. */
     Prepared download(Binding binding) throws Exception {
+        return download(binding,null);
+    }
+
+    /** Exploite le manifeste vérifié pour estimer les octets restants, sans nouvelle requête. */
+    Prepared download(Binding binding,ManualTrackDownload005a progress) throws Exception {
         port.validate(binding);
         MultimediaDeliveryProfile.require(!port.sessionActive(),"PUBLIC_ACTIVE_SESSION");
         MultimediaDeliveryProfile profile=profile(port.packageBytes(binding),binding);
+        if(progress!=null)progress.expectResources(profile,false);
         Map<String,byte[]> physical=new HashMap<>();
         for(MultimediaDeliveryProfile.Resource resource:profile.resources) {
             port.validate(binding);
@@ -140,6 +146,7 @@ final class PublicCatalogueCandidate {
                     && MultimediaDeliveryProfile.hash(bytes).equals(resource.sha256),"PUBLIC_MP3_INTEGRITY");
             physical.put(resource.sha256,bytes);
         }
+        if(progress!=null)progress.verifying();
         StudioMultimediaPackage track=profile.prepare(physical,decoder);
         port.validate(binding);
         MultimediaDeliveryProfile.require(!port.sessionActive(),"PUBLIC_ACTIVE_SESSION");

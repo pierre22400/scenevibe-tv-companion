@@ -87,6 +87,37 @@ final class StudioPrivateReceiver {
         } catch (Exception invalid) { message = "Envoi privé Q2 indisponible."; }
     }
 
+    /** Suit la livraison privée déjà autorisée, sans changer ses reçus ni déclencher la restitution. */
+    void chooseManual(JSONObject payload,ManualTrackDownload005a progress,java.util.function.Consumer<Boolean> completed) {
+        try {
+            StudioPrivateCommand command=new StudioPrivateCommand(payload);
+            if(closed || source.busy() || !gate.permitsNetwork() || command.id==null || command.cacheConfirmed) {
+                finishManual(progress,completed,false);return;
+            }
+            if(prepared()!=null && command.id.equals(prepared.binding.intention) && source.studioReceiptMatches(prepared.binding)){
+                finishManual(progress,completed,true);return;
+            }
+            long epoch=TvFirst009TextServiceOwner.manualChoiceEpoch();
+            source.refreshScheduled(ok->{
+                if(!ok || closed || !TvFirst009TextServiceOwner.acceptsManualChoice(epoch)
+                        || source.accountStage()!=TvAccountSource.AccountStage.ASSOCIATED){
+                    finishManual(progress,completed,false);return;
+                }
+                source.receiveStudioPrivate(command,this::downloaded,progress,finished->{
+                    MultimediaPrivateCache.Prepared local=prepared();
+                    finishManual(progress,completed,finished && local!=null && command.id.equals(local.binding.intention)
+                            && source.studioReceiptMatches(local.binding));
+                });
+            });
+        } catch(Exception invalid) {finishManual(progress,completed,false);}
+    }
+
+    /** Termine la barre uniquement quand le cache et son reçu sont confirmés. */
+    private void finishManual(ManualTrackDownload005a progress,java.util.function.Consumer<Boolean> completed,boolean ready) {
+        progress.finish(ready);
+        completed.accept(ready);
+    }
+
     /** Reprend seulement une boîte privée réellement authentifiée et décodée. */
     void offerEventInbox(JSONObject payload) {
         try {

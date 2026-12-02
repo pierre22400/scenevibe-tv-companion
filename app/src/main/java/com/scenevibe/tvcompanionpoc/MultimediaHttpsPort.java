@@ -40,9 +40,11 @@ final class MultimediaHttpsPort implements MultimediaCloudClient.Port {
             if(body!=null) {
                 if(body.length>16_384)throw new IllegalArgumentException("REQUEST_BUDGET");
                 connection.setRequestProperty("Content-Type","application/json");connection.setDoOutput(true);connection.setFixedLengthStreamingMode(body.length);
+                SceneVibeNetwork005a.attempt("private-multimedia");
                 try(java.io.OutputStream stream=connection.getOutputStream()){stream.write(body);}
-            }
+            } else SceneVibeNetwork005a.attempt("private-multimedia");
             int status=connection.getResponseCode();
+            SceneVibeNetwork005a.reply("private-multimedia",status);
             diagnoseReply(path,status,connection,started);
             return new MultimediaCloudClient.Reply(status,connection.getContentType(),connection.getContentLengthLong(),status==200?connection.getInputStream():null,connection::disconnect);
         } catch(Exception failure) {connection.disconnect();throw failure;}

@@ -673,12 +673,15 @@ public final class TvShellController {
     /** Shows real absence explicitly and retains withdrawn cards as consultable but not preparable. */
     private void tracks() {
         if (manualInboxPage != null) {
-            introduction("Mes Tracks", "Bibliothèque SceneVibe", "Choisis une Track pour lancer sa restitution.");
+            if(BuildConfig.STABILIZATION_005A) {
+                introduction("Mes Tracks", "Tracks issues du catalogue public SceneVibe",
+                        "Choisir une Track pour qu'elle soit lue automatiquement au lancement du film");
+            } else introduction("Mes Tracks", "Bibliothèque SceneVibe", "Choisis une Track pour lancer sa restitution.");
             styleRuntimeControls(manualInboxPage, new int[]{0}, "manual-inbox-");
             block(page, manualInboxPage, 14);
             defaultFocus = "manual-inbox-0";
             if (studioPrivatePage != null) {
-                block(page, text("Studio privé", 18, true, 650, R.color.scenevibe_foreground), 10);
+                block(page, text(BuildConfig.STABILIZATION_005A?"Tracks privées":"Studio privé", 18, true, 650, R.color.scenevibe_foreground), 10);
                 styleRuntimeControls(studioPrivatePage, new int[]{0}, "studio-q2-");
                 block(page, studioPrivatePage, 12);
             }

@@ -17,6 +17,13 @@ final class PublicCloudClient {
     interface Transport {
         /** Retourne des octets bornés ; les erreurs ne doivent contenir aucun secret. */
         byte[] request(String action,JSONObject body,String token) throws Exception;
+
+        /** Les ports historiques ne changent pas ; la progression est accessoire au transfert. */
+        default byte[] request(String action,JSONObject body,String token,ManualTrackDownload005a progress) throws Exception {
+            byte[] data=request(action,body,token);
+            if(progress!=null){progress.downloading();progress.received(data.length);}
+            return data;
+        }
     }
     /** Signal de banc après réception d'octets sur le vrai flux HTTPS. */
     interface TransferObserver {
@@ -70,6 +77,11 @@ final class PublicCloudClient {
         }
         /** Envoie une action fermée et vérifie MIME, taille, longueur et octets chunked. */
         @Override public byte[] request(String action,JSONObject body,String token) throws Exception {
+            return request(action,body,token,null);
+        }
+
+        /** Observateur optionnel des seuls octets médias effectivement lus. */
+        @Override public byte[] request(String action,JSONObject body,String token,ManualTrackDownload005a progress) throws Exception {
             if(!(manual ? action.matches("device-selection|package|resource|receipt|validate-cache")
                     : action.matches("challenge|challenge-status|association|poll|package|resource|receipt|validate-cache|device-preferences|media-wait")))throw new IllegalArgumentException("PUBLIC_ROUTE_REFUSED");
             if (manual && token == null) throw new IllegalArgumentException("PUBLIC_PAIR_REQUIRED");
@@ -85,13 +97,17 @@ final class PublicCloudClient {
                 connection.setRequestProperty("Origin",origin);connection.setRequestProperty("Content-Type","application/json");connection.setRequestProperty("Accept-Encoding","identity");
                 if(token!=null)connection.setRequestProperty("Authorization","Bearer "+token);
                 connection.setDoOutput(true);connection.setFixedLengthStreamingMode(request.length);
+                SceneVibeNetwork005a.attempt("public-"+action);
                 try(java.io.OutputStream output=connection.getOutputStream()){output.write(request);}
-                if(connection.getResponseCode()!=200)throw new IllegalArgumentException("PUBLIC_HTTP_"+connection.getResponseCode());
+                int status=connection.getResponseCode();
+                SceneVibeNetwork005a.reply("public-"+action,status);
+                if(status!=200)throw new IllegalArgumentException("PUBLIC_HTTP_"+status);
                 String expected=action.equals("resource")?"audio/mpeg":action.equals("package")?"application/vnd.scenevibe.public-multimedia+json":"application/json";
                 String mime=connection.getContentType();if(mime==null || !expected.equals(mime.split(";",2)[0].trim()))throw new IllegalArgumentException("PUBLIC_HTTP_MIME");
                 int maximum=action.equals("resource")?MultimediaDeliveryProfile.MAX_AUDIO:MultimediaDeliveryProfile.MAX_PROFILE;
                 long length=connection.getContentLengthLong();if(length < -1 || length>maximum)throw new IllegalArgumentException("PUBLIC_HTTP_BUDGET");
                 try(InputStream input=connection.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+                    if(progress!=null)progress.downloading();
                     byte[] buffer=new byte[8192];for(int n;(n=input.read(buffer))!=-1;){
                         if(Thread.currentThread().isInterrupted() || bytes.size()+n>maximum)throw new IllegalArgumentException("PUBLIC_DOWNLOAD_CANCELLED");
                         TransferObserver observer=ownedTransferObserver;
@@ -100,6 +116,7 @@ final class PublicCloudClient {
                             observer.firstResourceBytes();
                         }
                         bytes.write(buffer,0,n);
+                        if(progress!=null)progress.received(n);
                     }
                     if(length>=0 && bytes.size()!=length)throw new IllegalArgumentException("PUBLIC_HTTP_TRUNCATED");return bytes.toByteArray();
                 }
@@ -111,9 +128,16 @@ final class PublicCloudClient {
     JSONObject identity(){return state.read("identity");}
     /** Ajoute la possession à chaque requête sans permettre à un appelant de la remplacer. */
     byte[] bytes(String action,JSONObject extra) throws Exception {
+        return bytes(action,extra,null);
+    }
+
+    /** Produit le même échange authentifié et projette localement le flux média lu. */
+    byte[] bytes(String action,JSONObject extra,ManualTrackDownload005a progress) throws Exception {
         JSONObject id=identity();if(id==null)throw new IllegalStateException("PUBLIC_PAIR_REQUIRED");
         JSONObject body=new JSONObject(extra.toString()).put("deviceId",id.getString("deviceId")).put("generation",id.getString("generation"));
-        return request(action,body,state.token(id));
+        if(progress==null)return request(action,body,state.token(id));
+        gate.requireNetwork();
+        return transport.request(action,body,state.token(id),progress);
     }
     /** Décode strictement les réponses de contrôle, séparément des paquets et des MP3. */
     JSONObject json(String action,JSONObject extra) throws Exception {return new JSONObject(TvFirst008Wire.utf8(bytes(action,extra)));}

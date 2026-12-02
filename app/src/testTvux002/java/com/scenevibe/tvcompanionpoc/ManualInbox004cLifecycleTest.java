@@ -3,6 +3,10 @@ package com.scenevibe.tvcompanionpoc;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.view.View;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -60,6 +64,37 @@ public final class ManualInbox004cLifecycleTest {
             new PublicViewerBootReceiver().onReceive(context, new Intent(action));
             assertNull(app.getNextStartedService());
         }
+    }
+
+    /** Vérifie le panneau natif, son arrêt désactivé et sa barre indéterminée tant que le total est inconnu. */
+    @Test public void stabilizationShowsOnlyRealTransferAndCompletion() {
+        assumeTrue(BuildConfig.STABILIZATION_005A);
+        var activity=Robolectric.buildActivity(android.app.Activity.class).setup();
+        var controls=new ManualInboxControls004c(activity.get(),()->{});
+        LinearLayout root=controls.view();
+        controls.refresh();
+        Button stop=(Button)root.getChildAt(2);
+        assertEquals(ManualInboxControls004c.DEACTIVATE,stop.getText().toString());
+        assertFalse(stop.isEnabled());
+        var progress=ManualTrackDownload005a.begin("Track fixture");
+        assertNotNull(progress);
+        assertNull("Les deux domaines ne peuvent télécharger en même temps",ManualTrackDownload005a.begin("Autre Track"));
+        ProgressBar bar=(ProgressBar)root.getChildAt(5);
+        controls.refresh();
+        assertEquals(View.GONE,bar.getVisibility());
+        progress.downloading();
+        progress.received(1024);
+        controls.refresh();
+        assertEquals(View.VISIBLE,bar.getVisibility());
+        assertTrue(bar.isIndeterminate());
+        assertTrue(((TextView)root.getChildAt(4)).getText().toString().contains("Track fixture"));
+        progress.verifying();
+        controls.refresh();
+        assertEquals(View.VISIBLE,bar.getVisibility());
+        progress.finish(false);
+        controls.refresh();
+        assertEquals(View.GONE,bar.getVisibility());
+        activity.pause().stop().destroy();
     }
 
     /** Reproduit l'entrée créée par le lanceur Android TV. */

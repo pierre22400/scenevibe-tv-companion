@@ -122,6 +122,40 @@ public final class PublicLocalAcquisitionTest {
         return cache.download(new PublicCloudClient(identity,this::request),binding(),()->false,false);
     }
 
+    /** Le compteur du vrai pipeline du cache ne passe en confirmation qu'après le reçu. */
+    @Test public void countsDownloadedBytesThenVerifiesBeforeReceipt() throws Exception {
+        var progress=new ManualTrackDownload005a("Épreuve publique");
+        var client=new PublicCloudClient(identity,(action,body,token)->{
+            var snapshot=progress.snapshot();
+            if(action.equals("package"))assertEquals(ManualTrackDownload005a.Stage.PREPARING,snapshot.stage());
+            if(action.equals("resource")){
+                assertEquals(ManualTrackDownload005a.Stage.DOWNLOADING,snapshot.stage());
+                assertTrue(snapshot.percent()>=0 && snapshot.percent()<100);
+            }
+            if(action.equals("receipt"))assertEquals(ManualTrackDownload005a.Stage.VERIFYING,snapshot.stage());
+            return request(action,body,token);
+        });
+        assertNotNull(cache.download(client,binding(),()->false,false,progress));
+        progress.finish(true);
+        assertEquals(ManualTrackDownload005a.Stage.READY,progress.snapshot().stage());
+        assertEquals(4,downloads);
+        assertEquals(1,receipts);
+    }
+
+    /** Un corps tronqué ou corrompu ne devient jamais une Track prête dans l'interface. */
+    @Test public void failedVerificationNeverSignalsReady() throws Exception {
+        var progress=new ManualTrackDownload005a("Épreuve publique");
+        corruptResource=true;
+        try {
+            cache.download(new PublicCloudClient(identity,this::request),binding(),()->false,false,progress);
+            fail("Corruption autorisée");
+        } catch(IllegalArgumentException refused) {progress.finish(false);}
+        assertEquals(ManualTrackDownload005a.Stage.FAILED,progress.snapshot().stage());
+        assertFalse(progress.snapshot().busy());
+        assertEquals(0,receipts);
+        assertNull(acquisition.read());
+    }
+
     /** Vérifie six événements, les trois ressources et l'admission locale sans aucun port réseau. */
     @Test public void restartWithoutIdentityOrCloudKeepsTextAndAudioAfterWithdrawal() throws Exception {
         var first=acquire();

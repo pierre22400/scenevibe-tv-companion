@@ -37,6 +37,14 @@ final class PublicLibraryEntry {
         return new PublicLibraryEntry(command, title, revision, next, deadline, details);
     }
 
+    /** Décrit une Track publique vérifiée sur cette TV sans afficher le détail de ses autorisations. */
+    String describeLocal005a() {
+        String fidelity=TvFirst009TextServiceOwner.manualSuspendedPublic(command)?"Track à réactiver"
+                : command.equals(TvFirst009TextServiceOwner.publicCommand())?"Track active":"Disponible sur cette TV";
+        return (title.isEmpty()?"Track publique":title)+(revision>0?" · révision "+revision:"")
+                +"\n"+(details.isEmpty()?"":details+"\n")+fidelity;
+    }
+
     /** Distingue le cache revalidé, le différé et la perte d'autorité sans inférer un rendu. */
     String describe(String activeCommand, long now) {
         String label = title.isEmpty() ? "Nouvel envoi du catalogue" : title;

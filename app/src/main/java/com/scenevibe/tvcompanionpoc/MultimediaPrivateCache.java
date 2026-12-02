@@ -100,6 +100,7 @@ final class MultimediaPrivateCache {
                 if(previous.snapshot()!=null) {
                     MultimediaDeliveryProfile.require(binding.revision>=previous.snapshot().revision(),"STALE_ASSIGNMENT");
                     if(binding.revision==previous.snapshot().revision()) {
+                        client.verifyingMedia();
                         Prepared existing=readPointer(previous);
                         MultimediaDeliveryProfile.require(existing!=null && binding.same(existing.binding),"IMMUTABLE_CACHE_CONFLICT");
                         client.verify(binding);client.check();
@@ -119,6 +120,7 @@ final class MultimediaPrivateCache {
                 MultimediaDeliveryProfile.require(stage.mkdir(),"STAGING_UNAVAILABLE");
                 try {
                     MultimediaDeliveryProfile profile=client.profile(binding);
+                    client.expectMedia(profile);
                     byte[] bindingBytes=binding.json().toString().getBytes(StandardCharsets.UTF_8);
                     directories.requireSpace(profile,profile.encoded.length+bindingBytes.length);
                     Map<String,byte[]> physical=new LinkedHashMap<>();
@@ -127,6 +129,7 @@ final class MultimediaPrivateCache {
                         if(bytes==null) {bytes=client.resource(binding,row);physical.put(row.sha256,bytes);writer.write(new File(stage,row.sha256+".mp3"),bytes);}
                         MultimediaDeliveryProfile.require(bytes.length==row.byteLength && MultimediaDeliveryProfile.hash(bytes).equals(row.sha256),"MP3_INTEGRITY");
                     }
+                    client.verifyingMedia();
                     profile.prepare(physical,decoder);writer.write(new File(stage,"profile.json"),profile.encoded);
                     writer.write(new File(stage,"binding.json"),bindingBytes);
                     client.verify(binding);client.check();
