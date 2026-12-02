@@ -1,0 +1,165 @@
+# Livraison 005-A. Les secrets M5 sont limités à l'étape de signature après
+# vérification des preuves GitHub et de la Preview réellement servie.
+name: SceneVibe 005-A M5 delivery
+
+on:
+  push:
+    branches: [work/scenevibe-prototype-consolidation-005-a]
+    paths: [qualification/prototype005a/release.qualified.json]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: scenevibe-005a-m5
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SCENEVIBE_EVENT_004_GATEWAY: https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require completed native and hosted qualification of the signed sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          proof=qualification/prototype005a/release.qualified.json
+          test "$(git diff --name-only HEAD^ HEAD)" = "$proof"
+          jq -e --arg gateway "$SCENEVIBE_EVENT_004_GATEWAY" '
+            .verdict == "PASS" and
+            .gateway == $gateway and
+            .neonBranch == "br-polished-sound-bahrpcri" and
+            (.cloudCommit | test("^[a-f0-9]{40}$")) and
+            (.deploymentId | test("^dpl_[A-Za-z0-9]+$")) and
+            (.nativeRunId | type == "number" and . > 0 and . == floor) and
+            (.hostedRunId | type == "number" and . > 0 and . == floor) and
+            .nativeRunId != .hostedRunId and
+            ((.checks | keys | sort) == ([
+              "publicPc", "publicMobile", "qr", "studio", "private", "privateDenied",
+              "androidReceipt", "offlinePlayback", "explicitSelection", "networkRecovery",
+              "wake", "groupedOpen", "inbox24h", "privateContinuity", "progress",
+              "reselect", "deactivation", "cacheAndPairing", "regressionInventory", "rollback"
+            ] | sort)) and
+            (.checks | all(.[]; .result == "PASS" and
+              (.evidence | type == "string" and startswith("https://github.com/pierre22400/"))))
+          ' "$proof" >/dev/null
+
+          # Vérifie la réussite et l'identité des deux workflows dans ce dépôt.
+          qualify_run() {
+            local id="$1" workflow="$2"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" |
+              jq -er --arg workflow ".github/workflows/$workflow" --arg branch "$GITHUB_REF_NAME" '
+                select(.path == $workflow and .head_branch == $branch and
+                  .status == "completed" and .conclusion == "success") |
+                .head_sha | select(test("^[a-f0-9]{40}$"))
+              '
+          }
+          native="$(qualify_run "$(jq -er .nativeRunId "$proof")" prototype-005a-qualification.yml)"
+          hosted="$(qualify_run "$(jq -er .hostedRunId "$proof")" prototype-005a-hosted.yml)"
+          git merge-base --is-ancestor "$native" HEAD
+          git merge-base --is-ancestor "$hosted" HEAD
+          for tested in "$native" "$hosted"; do
+            git diff --exit-code "$tested" HEAD -- app/ gradle/ gradle.properties build.gradle settings.gradle \
+              qualification/cloud-resource001b/profile.sh qualification/viewer001c/sign.sh
+          done
+          cloud="$(jq -er .cloudCommit "$proof")"
+          test "$(git show "$hosted:qualification/prototype005a/hosted-target.json" | jq -er .cloudCommit)" = "$cloud"
+          curl --silent --show-error --fail --max-time 25 --proto '=https' \
+            "$SCENEVIBE_EVENT_004_GATEWAY/api/qualification/autonomous/studio-build" |
+            jq -e --arg cloud "$cloud" '.scope == "PROTOTYPE_005_PREVIEW" and .commit == $cloud' >/dev/null
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Compile v46 and v47 without signing
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+          source qualification/cloud-resource001b/profile.sh
+          unsigned="$RUNNER_TEMP/sv005a-unsigned"
+          mkdir -p "$unsigned"
+          common=(--no-daemon --max-workers=2 -PscenevibeQualificationUnsigned=true
+            -PscenevibePublicAcquisition003=true -PscenevibePrototype005=true)
+          gradle "${common[@]}" -PscenevibeStabilization005a=true assembleTvux002
+          cp app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk "$unsigned/v46.apk"
+          gradle "${common[@]}" -PscenevibeStabilization005aRollback=true assembleTvux002
+          cp app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk "$unsigned/v47.apk"
+      - name: Download the signed v44 reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 46633936811 --repo "$GITHUB_REPOSITORY" \
+            --name scenevibe-companion-v44-m5 --dir "$RUNNER_TEMP/sv005a-signed-reference"
+      - name: Apply the historical M5 signature and verify permissions and version codes
+        env:
+          SCENEVIBE_ANDROID_KEYSTORE_BASE64: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_BASE64 }}
+          SCENEVIBE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_PASSWORD }}
+          SCENEVIBE_ANDROID_KEY_ALIAS: ${{ secrets.SCENEVIBE_ANDROID_KEY_ALIAS }}
+          SCENEVIBE_ANDROID_KEY_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="${ANDROID_HOME:?}/build-tools/34.0.0"
+          unsigned="$RUNNER_TEMP/sv005a-unsigned"
+          reference="$RUNNER_TEMP/sv005a-signed-reference/scenevibe-companion-v44-m5.apk"
+          certificate=f908bf564ed97ba67e02b1ebc89eb0239cf980752587f55eb9ec0419791a2e9c
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          output="$tmp"
+          printf '%s  %s\n' 57cf5c08870c90ad05be740ad90aa76df474950ba92c046eadaf11df06bfdc01 "$reference" | sha256sum -c -
+          sed -n '/^verify()/,/^}/p; /^sign()/,/^}/p' qualification/viewer001c/sign.sh > "$tmp/m5-functions.sh"
+          source "$tmp/m5-functions.sh"
+          verify "$reference" 44
+
+          # Conserve la liste exacte des permissions de la version déjà distribuée.
+          permissions_for() {
+            awk -F "'" '/^uses-permission/ {print $2}' "$1" | sort -u
+          }
+          permissions_for "$tmp/v44-badging.txt" > "$tmp/v44-permissions.txt"
+          test -s "$tmp/v44-permissions.txt"
+          printf '%s' "${SCENEVIBE_ANDROID_KEYSTORE_BASE64:?}" | base64 -d > "$tmp/m5.jks"
+          for version in 46 47; do
+            output="$RUNNER_TEMP/sv005a-signed-v$version"
+            mkdir -p "$output"
+            if [[ "$version" == 46 ]]; then
+              apk=scenevibe-companion-v46-m5.apk
+              version_name=0.8.2-scenevibe-v46-stabilisation-005a
+            else
+              apk=scenevibe-companion-repli-v47-m5.apk
+              version_name=0.8.2-scenevibe-v47-repli-v44
+            fi
+            sign "$unsigned/v$version.apk" "$output/$apk"
+            verify "$output/$apk" "$version"
+            grep -Fq "versionName='$version_name'" "$output/v$version-badging.txt"
+            permissions_for "$output/v$version-badging.txt" > "$output/v$version-permissions.txt"
+            diff -u "$tmp/v44-permissions.txt" "$output/v$version-permissions.txt"
+            cp qualification/prototype005a/release.qualified.json "$output/"
+            (cd "$output" && sha256sum "$apk" > SHA256SUMS)
+            printf 'android=%s\nrun=%s\nreference=46633936811\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$output/provenance.txt"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scenevibe-companion-v46-m5
+          path: ${{ runner.temp }}/sv005a-signed-v46/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scenevibe-companion-repli-v47-m5
+          path: ${{ runner.temp }}/sv005a-signed-v47/
+          if-no-files-found: error
+          retention-days: 30

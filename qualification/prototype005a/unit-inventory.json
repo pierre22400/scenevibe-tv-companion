@@ -1,0 +1,33 @@
+{
+  "previous": {
+    "suites": 131,
+    "cases": 1494,
+    "passed": 1493,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "current": {
+    "suites": 132,
+    "cases": 1499,
+    "passed": 1498,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "added": [
+    "com.scenevibe.tvcompanionpoc.ManualInbox004cLifecycleTest.stabilizationShowsOnlyRealTransferAndCompletion",
+    "com.scenevibe.tvcompanionpoc.ManualTrackActivation005aTest.delayedChoiceCannotCrossStandby",
+    "com.scenevibe.tvcompanionpoc.ManualTrackActivation005aTest.onlyDefinitiveRetirementPermitsReplacement",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.countsDownloadedBytesThenVerifiesBeforeReceipt",
+    "com.scenevibe.tvcompanionpoc.PublicLocalAcquisitionTest.failedVerificationNeverSignalsReady"
+  ],
+  "missing": [],
+  "changed": []
+}
