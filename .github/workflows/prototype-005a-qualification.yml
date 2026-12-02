@@ -49,6 +49,43 @@ jobs:
           cp app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk "$out/tests.apk"
           gradle "${common[@]}" -PscenevibeStabilization005aRollback=true assembleTvux002
           cp "$apk" "$out/v47.apk"
+      - name: Enable the isolated AVD hardware acceleration
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=10
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 31
+          target: android-tv
+          profile: tv_1080p
+          arch: x86
+          disk-size: 2048M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 2048 -cores 2
+          script: bash qualification/prototype005a/run-native.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: scenevibe-005a-android-proof
+          path: |
+            app/build/test-results/testTvux002UnitTest/
+            ${{ runner.temp }}/sv005a/native/
+          if-no-files-found: warn
+          retention-days: 30
+  validate-procedures:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Parse the two PowerShell procedures
         shell: pwsh
         run: |
@@ -63,28 +100,3 @@ jobs:
               exit 1
             }
           }
-      - name: Enable the isolated AVD hardware acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo udevadm settle --timeout=10
-          test -r /dev/kvm && test -w /dev/kvm
-      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 31
-          target: android-tv
-          profile: tv_1080p
-          arch: x86
-          disk-size: 2048M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 2048 -cores 2
-          script: bash qualification/prototype005a/run-native.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: scenevibe-005a-android-proof
-          path: |
-            app/build/test-results/testTvux002UnitTest/
-            ${{ runner.temp }}/sv005a/native/
-          if-no-files-found: warn
-          retention-days: 30

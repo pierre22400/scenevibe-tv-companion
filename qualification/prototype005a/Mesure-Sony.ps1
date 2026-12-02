@@ -74,16 +74,16 @@ try {
   if ($delta.inbox -ne 1 -or $delta.inboxOk -ne 1 -or $delta.tx -le 0 -or $delta.rx -le 0) {
     throw 'Contrôle positif non concluant : le groupement et ses octets doivent apparaître dans les relevés.'
   }
-  [void](Read-Host 'Quitte SceneVibe pour l’accueil Android. Ne lance aucune lecture et valide ici')
+  [void](Read-Host "Quitte SceneVibe pour l'accueil Android. Ne lance aucune lecture et valide ici")
   foreach ($minutes in $StandbyMinutes) {
     $before = Get-SceneVibeSample 'sterile-avant'
     [void](Read-Host "Mets la Sony en veille normale maintenant et valide ici")
     Start-Sleep -Seconds ($minutes * 60)
-    [void](Read-Host 'Rallume la Sony. Reste sur l’accueil Android sans ouvrir SceneVibe, attends 30 secondes et valide ici')
+    [void](Read-Host "Rallume la Sony. Reste sur l'accueil Android sans ouvrir SceneVibe, attends 30 secondes et valide ici")
     $after = Get-SceneVibeSample 'sterile-apres'
     $delta = Compare-SceneVibeSample $before $after
     $events = Invoke-SceneVibeAdb @('logcat','-d','-v','epoch','-s','SceneVibeCloudPower:I','SceneVibeHttp:I','*:S')
-    $observed = @($events -split '`n' | ForEach-Object {
+    $observed = @($events -split '\r?\n' | ForEach-Object {
       if ($_ -match '^\s*(\d+\.\d+)\s+.*(SceneVibeCloudPower|SceneVibeHttp)') {
         $timeMs = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) * 1000
         if ($timeMs -ge $before.epochMs -and $timeMs -le $after.epochMs) { $_ }

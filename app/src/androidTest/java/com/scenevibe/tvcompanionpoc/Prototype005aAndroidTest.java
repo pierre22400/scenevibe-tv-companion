@@ -37,7 +37,8 @@ public final class Prototype005aAndroidTest {
         int phase=Integer.parseInt(InstrumentationRegistry.getArguments().getString("phase",""));
         assertEquals(phase,target.getPackageManager().getPackageInfo(target.getPackageName(),0).getLongVersionCode());
         assertTrue(BuildConfig.PROTOTYPE_005 && BuildConfig.MANUAL_INBOX_004C);
-        assertEquals(phase==46,BuildConfig.STABILIZATION_005A);
+        assertEquals(phase == 46, target.getClassLoader().loadClass(target.getPackageName() + ".BuildConfig")
+                .getField("STABILIZATION_005A").getBoolean(null));
         var state=PublicCompanionOwner.identityState(target);
         var acquisition=new PublicLocalAcquisition(target);
         var proof=target.getSharedPreferences("sv005a-upgrade-test",0);
