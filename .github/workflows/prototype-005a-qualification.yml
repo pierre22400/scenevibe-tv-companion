@@ -8,6 +8,7 @@ on:
       - app/**
       - .github/workflows/prototype-005a-qualification.yml
       - qualification/prototype005a/run-native.sh
+      - qualification/prototype005a/*.ps1
 
 permissions:
   contents: read
@@ -55,7 +56,12 @@ jobs:
             $tokens = $null
             $errors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)
-            if ($errors) { throw ($errors | Out-String) }
+            if ($errors) {
+              foreach ($problem in $errors) {
+                Write-Error -ErrorAction Continue ("${script}:" + $problem.Extent.StartLineNumber + " " + $problem.Message)
+              }
+              exit 1
+            }
           }
       - name: Enable the isolated AVD hardware acceleration
         run: |

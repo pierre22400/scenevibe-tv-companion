@@ -20,8 +20,9 @@ if ($Sha256 -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash -LiteralPath $path -
   throw 'Empreinte SHA-256 incorrecte.'
 }
 $signature = & (Join-Path $BuildTools 'apksigner.bat') verify --verbose --print-certs $path
-if ($LASTEXITCODE -ne 0 -or $signature -notcontains "Signer #1 certificate SHA-256 digest: $certificate"
-    -or $signature -notcontains 'Number of signers: 1') { throw 'Signature M5 non vérifiée.' }
+if ($LASTEXITCODE -ne 0 -or
+    $signature -notcontains "Signer #1 certificate SHA-256 digest: $certificate" -or
+    $signature -notcontains 'Number of signers: 1') { throw 'Signature M5 non vérifiée.' }
 $badging = & (Join-Path $BuildTools 'aapt.exe') dump badging $path
 if ($LASTEXITCODE -ne 0 -or !($badging -match "^package: name='$packageName' versionCode='$Version' ")) {
   throw 'Paquet ou version inattendus.'
@@ -38,7 +39,7 @@ if ($PSCmdlet.ShouldProcess($Serial, "Mise à jour SceneVibe en place vers la v$
   if ($LASTEXITCODE -ne 0 -or $result -notcontains 'Success') { throw "Mise à jour refusée : $result" }
   $installed = & $Adb '-s' $Serial 'shell' 'dumpsys' 'package' $packageName
   if ($LASTEXITCODE -ne 0 -or (($installed -join "`n") -notmatch "(?m)^\s*versionCode=$Version\b")) {
-    throw 'La version installée n’a pas pu être confirmée.'
+    throw "La version installée n'a pas pu être confirmée."
   }
   Write-Host "SceneVibe v$Version installée en place. Vérifie la Bibliothèque avant de lancer la recette."
 }
