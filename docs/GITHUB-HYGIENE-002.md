@@ -84,3 +84,5 @@ La règle [SceneVibe Companion main](https://github.com/pierre22400/scenevibe-tv
 ## Intégration de clôture
 
 La recette de Pierre autorise la promotion v46 avec les réserves du [registre de qualification](RELEASES-AND-QUALIFICATION.md). Les preuves d’origine restent accessibles par SHA. La présente intégration porte le socle qualifié et les documents de clôture. Les opérations historiques et l’état final sont conservés dans le journal du dépôt.
+
+La première CI Android a montré un écart dans deux assertions historiques de permissions. La liste stricte de ces assertions inclut désormais `ACCESS_NETWORK_STATE`, déjà présente dans les manifests qualifiés v44 et v46. Le manifeste, les permissions livrées et les sources de l’application sont identiques au socle signé.
