@@ -17,7 +17,7 @@ Les références exactes et les conclusions figurent dans [l’inventaire par br
 
 A désigne une branche dont les commits appartiennent déjà au candidat. B désigne une qualification historique. C correspond à un travail divergent destiné à l’archive. D signale un chantier à préserver. E désigne une dépendance technique. F préserve un travail explicitement refusé. Un commit intégré reste conservé si un système dépend encore du nom de la branche.
 
-## Bilan final
+## Bilan du nettoyage initial
 
 | Indicateur | Départ | Avant suppressions | Final |
 |---|---:|---:|---:|
@@ -80,3 +80,7 @@ La branche `kiro/scenevibe-multiplatform-product-ux-002` et les références Ban
 ## Protection et méthode de travail
 
 La règle [SceneVibe Companion main](https://github.com/pierre22400/scenevibe-tv-companion/settings/rules/28605348) est active sur la branche par défaut, actuellement `main`. GitHub exige une PR, interdit la suppression et les force-push et fixe le minimum de revues obligatoires à zéro. Les vérifications CI de la qualification restent documentées et seront relues avant promotion. Aucun contrôle CI supplémentaire ne bloque l’intégration. Conserver une branche de travail par campagne. À sa fin, qualifier, livrer, documenter, intégrer, archiver et clore. Demander un accord groupé avant toute nouvelle suppression.
+
+## Intégration de clôture
+
+La recette de Pierre autorise la promotion v46 avec les réserves du [registre de qualification](RELEASES-AND-QUALIFICATION.md). Les preuves d’origine restent accessibles par SHA. La présente intégration porte le socle qualifié et les documents de clôture. Les opérations historiques et l’état final sont conservés dans le journal du dépôt.
