@@ -8,12 +8,12 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import static org.junit.Assert.*;
 
-/** The delivered 008 profile remains closed before any cache, probe, secret or renderer construction. */
+/** The default debug profile remains closed before any cache, probe, secret or renderer construction. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk={31,35})
 public final class TvFirst009ClosedBoundaryTest {
-    /** An explicit local decision cannot bypass the build boundary in the unchanged 008 journey. */
-    @Test public void cacheOnlyProfileCannotOpenTextComposition() {
+    /** An explicit local decision cannot bypass the build boundary in the default debug profile. */
+    @Test public void debugProfileCannotOpenTextComposition() {
         assertFalse(BuildConfig.TVFIRST_TEXT_LOCAL_QUALIFICATION);
         assertNull(TvFirst009TextSession.open(null,null,TvFirst009TextRuntime.Decision.OWNER_LOCAL_AD_FREE_QUALIFICATION));
         TvFirst009TextRuntime runtime=new TvFirst009TextRuntime(new Handler(Looper.getMainLooper()),()->0L,new SceneRuntimeController.SceneSink() {

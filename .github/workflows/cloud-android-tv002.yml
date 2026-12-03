@@ -38,7 +38,6 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
             gradle --no-daemon --max-workers=2 testDebugUnitTest
           fi
-          gradle --no-daemon --max-workers=2 testTvfirst008UnitTest --tests '*TvFirst008BoundaryTest' --tests '*TvFirst008CacheTest' --tests '*TvFirst008HttpTest' --tests '*TvFirst008IdentityTest' --tests '*TvFirst009ClosedBoundaryTest'
           # The 009 real Columbo fixture remains in the private Cloud repository.
           # Its dedicated tests run there with scenevibe009Fixture, never with a
           # substituted/public fixture or all debug tests under another BuildConfig.

@@ -155,28 +155,22 @@ android {
             buildConfigField "boolean", "ENABLE_LAN_DEV", "false"
             signingConfig null
         }
-        tvfirst008 {
+        // Software-only composition keeps the historical delivery defaults.
+        tvfirst009 {
             initWith release
-            versionNameSuffix "-tvfirst008-cache-only"
+            versionNameSuffix "-tvfirst009-local-text-software"
             buildConfigField "boolean", "TVFIRST_OBSERVATION_ONLY", "true"
             buildConfigField "boolean", "TVFIRST_DELIVERY_ONLY", "true"
-            buildConfigField "String", "CLOUD_ORIGIN", "\"${bakedCloudOrigin}\""
+            buildConfigField "boolean", "TVFIRST_TEXT_LOCAL_QUALIFICATION", "true"
+            buildConfigField "String", "CLOUD_ORIGIN", '""'
             buildConfigField "boolean", "ENABLE_LAN_DEV", "false"
             signingConfig null
         }
-        // Software-only composition: preserve 008's disabled entry points and permissions.
-        tvfirst009 {
-            initWith tvfirst008
-            versionNameSuffix "-tvfirst009-local-text-software"
-            buildConfigField "boolean", "TVFIRST_TEXT_LOCAL_QUALIFICATION", "true"
-            buildConfigField "String", "CLOUD_ORIGIN", '""'
-            signingConfig null
-        }
-        // Explicit user-started TEXT qualification; 008 and historical profiles stay closed to this entry.
+        // Explicit user-started TEXT qualification with the inherited delivery defaults.
         tvfirst009sony {
-            initWith tvfirst008
+            initWith tvfirst009
             versionNameSuffix "-tvfirst009-text-qualification"
-            buildConfigField "boolean", "TVFIRST_TEXT_LOCAL_QUALIFICATION", "true"
+            buildConfigField "String", "CLOUD_ORIGIN", "\"${bakedCloudOrigin}\""
             buildConfigField "boolean", "TVFIRST_TEXT_SONY_QUALIFICATION", "true"
             signingConfig null
         }
@@ -429,9 +423,6 @@ androidComponents {
     }
     onVariants(selector().withBuildType("studiomultimedia001")) { variant ->
         variant.outputs.each { output -> output.versionCode.set(1) }
-    }
-    onVariants(selector().withBuildType("tvfirst008")) { variant ->
-        variant.outputs.each { output -> output.versionCode.set(13) }
     }
     onVariants(selector().withBuildType("tvfirst009sony")) { variant ->
         variant.outputs.each { output -> output.versionCode.set(14) }

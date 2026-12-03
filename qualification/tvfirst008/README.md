@@ -1,5 +1,13 @@
 # Qualification TV-FIRST 008 locale
 
+> TV-FIRST 008 est conservé comme prototype historique. La variante autonome
+> et ses tests spécifiques sont archivés avec leurs sources, manifestes et preuves.
+> Pour exécuter ce banc figé, utilise le [dernier état avant retrait](https://github.com/pierre22400/scenevibe-tv-companion/tree/660523a07d463aa22db6dcf66a23384e509f233d)
+> depuis le tag annoté `archive/tv-first-008-before-retirement`.
+> Le [jalon historique](https://github.com/pierre22400/scenevibe-tv-companion/tree/43cf9d3094b6bf497457b310d320844f261baa9c)
+> est épinglé par le tag annoté `archive/tv-first-008-original`.
+> Les tests de cache, d'identité et de transport demeurent dans la suite commune.
+
 Le gate `gate.py` refuse tout changement hors du manifeste fini, toute divergence des deux bases et toute source non committée. Le commit local Android et le commit local Cloud doivent chacun être l’unique descendant direct de leur BASE. Aucun remote n’est contacté. Les sceaux 003/006 restent inchangés.
 
 Après application des patches sur leurs bases exactes et commits locaux de provenance :
