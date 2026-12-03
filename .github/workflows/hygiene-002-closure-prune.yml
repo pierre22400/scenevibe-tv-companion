@@ -1,0 +1,45 @@
+name: HYGIENE 002 - Nettoyage complémentaire Android
+on:
+  push:
+    branches: [work/scenevibe-github-hygiene-002-archives]
+    paths: [.github/workflows/hygiene-002-closure-prune.yml]
+permissions:
+  contents: write
+  pull-requests: read
+  actions: read
+concurrency:
+  group: hygiene-002-owner-approved-prune
+  cancel-in-progress: false
+jobs:
+  prune:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Require the integrated main and no active jobs on the approved heads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = '4121259eee7fcb1f78f4164801c960ee306858db'
+          while IFS= read -r branch; do
+            gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$branch" -F per_page=100 --jq '.workflow_runs[] | select(.status != "completed") | .id' > "$RUNNER_TEMP/active-jobs"
+            test ! -s "$RUNNER_TEMP/active-jobs"
+          done < <(tail -n +2 docs/github-hygiene-002/closure-prune-plan.csv | cut -d '"' -f2)
+      - name: Apply exact approved branch deletions and verify readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq --arg sha "$GITHUB_SHA" '.approval = $sha' qualification/hygiene002/closure-prune-config.json > "$RUNNER_TEMP/closure-prune-config.json"
+          python3 qualification/hygiene002/prune-approved-branches.py "$RUNNER_TEMP/closure-prune-config.json" "$RUNNER_TEMP/closure-prune-evidence.json"
+      - name: Save branch removal evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hygiene-002-closure-prune-evidence
+          path: ${{ runner.temp }}/closure-prune-evidence.json
+          if-no-files-found: warn

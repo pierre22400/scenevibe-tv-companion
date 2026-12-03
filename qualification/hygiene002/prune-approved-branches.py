@@ -60,7 +60,8 @@ def github_pages(repo, resource, filters):
 
 def load_approved(settings):
     """Relit le CSV au commit approuvé et contrôle la provenance des tags."""
-    content = git("show", f"{settings['approval']}:{PLAN_PATH}").stdout
+    plan_path = settings.get("plan_path", PLAN_PATH)
+    content = git("show", f"{settings['approval']}:{plan_path}").stdout
     reader = csv.DictReader(io.StringIO(content))
     targets = {}
     for row in reader:
