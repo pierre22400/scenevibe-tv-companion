@@ -33,10 +33,10 @@ public final class AndroidInstallationBackend implements InstallationStore.Backe
         preferences=context.getApplicationContext().getSharedPreferences("cloud_track",Context.MODE_PRIVATE);
     }
     /** Reuse the same durable codec/backend in an explicit 008 association-generation namespace.
-     * 003-D additionally accepts its separate multimedia namespace, preserving historical cache files.
+     * 003-D and 005 each use an explicit multimedia namespace, preserving historical cache files.
      */
     public AndroidInstallationBackend(Context context,String namespace) {
-        if (context==null||namespace==null||!namespace.matches("(?:tvfirst008_cache_|multimedia003d_cache_)[0-9a-f]{32}"))
+        if (context==null||namespace==null||!namespace.matches("(?:(?:tvfirst008_cache_|multimedia003d_cache_|multimedia005_cache_|public001b_cache_)[0-9a-f]{32}|(?:public|private)(?:001q3|005)_current)"))
             throw new IllegalArgumentException("Invalid delivery cache namespace");
         preferences=context.getApplicationContext().getSharedPreferences(namespace,Context.MODE_PRIVATE);
     }

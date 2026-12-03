@@ -1,0 +1,676 @@
+{
+  "candidat": "e6ae7f08949e9c67aee8551ba14a9548a8d9649f",
+  "branches": {
+    "archive/scenevibe-v24-sony-qualified-20261028": {
+      "sha": "6cb4e759a982cdc496dfb36bfae43e3615428e8c",
+      "commits": []
+    },
+    "archive/scenevibe-v26-sony-qualified-20261029": {
+      "sha": "82874ef3fa1fdbefe95a25824549a2c878900080",
+      "commits": []
+    },
+    "audit/scenevibe-e5-l0-l1-work-036": {
+      "sha": "7ba18d2e94eab1f31e6f1e942cb358e464230380",
+      "commits": [
+        "7ba18d2e94eab1f31e6f1e942cb358e464230380",
+        "47f675dbd05218fb1caca2b090fd81c822e513e0",
+        "340f8ac4cd4ef1f2eae1c95d14ea9b8ab709ca9d",
+        "102a0193e862abe64e28d94614eb2cd0fb0e2488",
+        "b02e063c61780904fb868f660f3496e45f70b728",
+        "7413f5743bda804ce28d8b32a9d8f09b3432fa67",
+        "710e04323a0dc13c0e47085b5f7c26d9aeb14b94",
+        "f2c54b0e15f115b8bfe50352184d96f9de310b99",
+        "d1c22d654c2f2d7ffe43789e3207e24997392d09",
+        "66f28e67d70e7dc7367df284ed3f5057e11ab8f1"
+      ]
+    },
+    "docs/adb-local-002-audio-physical-qualification": {
+      "sha": "df9a56a78ab57dd536ebe4eb6186a60ed668b435",
+      "commits": [
+        "df9a56a78ab57dd536ebe4eb6186a60ed668b435"
+      ]
+    },
+    "docs/scenevibe-v19-sony-qualified-20261105": {
+      "sha": "49b0183b3c14d46fae2fdcb880a23f0435f12f46",
+      "commits": [
+        "49b0183b3c14d46fae2fdcb880a23f0435f12f46"
+      ]
+    },
+    "experiment/scenevibe-audio-video-spike-002": {
+      "sha": "9a19be19326de449ea1aae61bfd6d9519125fbf7",
+      "commits": [
+        "9a19be19326de449ea1aae61bfd6d9519125fbf7",
+        "27e09d529c1a55ab2ef5f861e63060943b634e35",
+        "390c002d730ea30b112e1444470357b247a45b89",
+        "9fd6660ea39c55c335bf461c7977b2a084d59ba0",
+        "72cb8f7d5597edc6d78ff15dbe5b76148e3b3785",
+        "e5d4b921949103c636da4018bba1bbd3a5b54a58",
+        "feca2999085b5e78f22176d86c83b6c0077e4aeb",
+        "96d1de5b555d52a88eda74fb45a6895d8599b316",
+        "9f1815690b689e52a5b88391051a6a7de5ea3e4f",
+        "00b6eef00fabc9b0ad06d0bcd5d97706aac0466d",
+        "275b7ed35ea5c4965545dc0a2305c4f7fbac7d53",
+        "69ef5c156ff0a180baffa1b4a667a8cbb831ff59",
+        "5c4cca5d0255b42d16e5c955d63b070e14dd09f9",
+        "e62e184cce4ec98402a077fcd8ea33c34f3e7a44",
+        "810f51b419b3427607df158d9bb2e09da82e0ed2",
+        "3c0b49fac9de762f77a50893f168f047be96983b",
+        "5e845983a6bfc5aa83539b21ee2a334cf4e172ad",
+        "76be69271328dc289df2cb75973bcbdc3b820856",
+        "c59e8af31826f54d6dc9cc347a691de8ec127285",
+        "c69f0f1bdc4b44e1367cf78e0f3581425676d3ec",
+        "da3ee4e206653997dc56ece3756c2f69097825b9",
+        "583ec87e1935bc5a6e52e13ef4fb37aa22dd3ad2",
+        "13e4684c19d18711befb8d1f5999fb71469b76cc",
+        "1ca99bfa0f3e869e51310a18631d880302946a76",
+        "711d2c73c7e37a839ada8a03055ba8c362f57a89",
+        "81560d1336b2a21b637315b3ad5328ee81446eb5",
+        "c75c750e7d2661025983ff063ff352e819fde90f",
+        "75dcefbfafe7b23c7cd16d48ae85ba676c8ff2d3",
+        "c9139ea6d491e3a679f2b2ed9c1d941d9545210e",
+        "badc96e4d9bf840572cbb58dca4cc7d3d7634fb7",
+        "0d0f15dbd26732532f7f62e3897a88c72c61132c",
+        "445b56a234afa466cae422909a783aaa016ade40",
+        "a6e296ab2fbe511427017e24338756b1a9803528",
+        "75bb58d64342e00c1138148c8a42508d934c46d2",
+        "07209641cb7f4790dfd154bce1ba5875c033acff",
+        "2b0be72f1675b8b4de67be2749542a9ca1b52b45"
+      ]
+    },
+    "experiment/scenevibe-media-interlude-poc-001": {
+      "sha": "96d1de5b555d52a88eda74fb45a6895d8599b316",
+      "commits": [
+        "96d1de5b555d52a88eda74fb45a6895d8599b316",
+        "9f1815690b689e52a5b88391051a6a7de5ea3e4f",
+        "00b6eef00fabc9b0ad06d0bcd5d97706aac0466d",
+        "275b7ed35ea5c4965545dc0a2305c4f7fbac7d53",
+        "69ef5c156ff0a180baffa1b4a667a8cbb831ff59",
+        "5c4cca5d0255b42d16e5c955d63b070e14dd09f9",
+        "e62e184cce4ec98402a077fcd8ea33c34f3e7a44",
+        "810f51b419b3427607df158d9bb2e09da82e0ed2",
+        "3c0b49fac9de762f77a50893f168f047be96983b",
+        "5e845983a6bfc5aa83539b21ee2a334cf4e172ad",
+        "76be69271328dc289df2cb75973bcbdc3b820856",
+        "c59e8af31826f54d6dc9cc347a691de8ec127285",
+        "c69f0f1bdc4b44e1367cf78e0f3581425676d3ec",
+        "da3ee4e206653997dc56ece3756c2f69097825b9",
+        "583ec87e1935bc5a6e52e13ef4fb37aa22dd3ad2",
+        "13e4684c19d18711befb8d1f5999fb71469b76cc",
+        "1ca99bfa0f3e869e51310a18631d880302946a76",
+        "711d2c73c7e37a839ada8a03055ba8c362f57a89",
+        "81560d1336b2a21b637315b3ad5328ee81446eb5",
+        "c75c750e7d2661025983ff063ff352e819fde90f",
+        "75dcefbfafe7b23c7cd16d48ae85ba676c8ff2d3",
+        "c9139ea6d491e3a679f2b2ed9c1d941d9545210e",
+        "badc96e4d9bf840572cbb58dca4cc7d3d7634fb7",
+        "0d0f15dbd26732532f7f62e3897a88c72c61132c",
+        "445b56a234afa466cae422909a783aaa016ade40",
+        "a6e296ab2fbe511427017e24338756b1a9803528",
+        "75bb58d64342e00c1138148c8a42508d934c46d2",
+        "07209641cb7f4790dfd154bce1ba5875c033acff",
+        "2b0be72f1675b8b4de67be2749542a9ca1b52b45"
+      ]
+    },
+    "fix/notification-access-status-001": {
+      "sha": "46ebc735e70fb9e08b899ed8a7aee05aefbdcdd4",
+      "commits": [
+        "46ebc735e70fb9e08b899ed8a7aee05aefbdcdd4"
+      ]
+    },
+    "kiro/overlay-manifest-runtime-integration-0.10a-001": {
+      "sha": "323b36d7bfe21405e7bb9c8a6f5ff7101addf663",
+      "commits": []
+    },
+    "kiro/scenevibe-multiplatform-product-ux-002": {
+      "sha": "07fda5229611d412e849cc82ca8cd8594d16955f",
+      "commits": [
+        "07fda5229611d412e849cc82ca8cd8594d16955f",
+        "53d0989c2fe144ee084f05de317c3bb10c37703d",
+        "4b52d1cf28cb56ce345d220726f314789d71847b",
+        "b23d9932be46a5884f8dc7f826eb36e3613dce62",
+        "867a2866e033d832fde4bb59787e15d60f8d8ef6"
+      ]
+    },
+    "kiro/tv-product-hardening-001": {
+      "sha": "6d14f9065d746750597a2e2f923a8d319c896ab6",
+      "commits": []
+    },
+    "kiro/tv-release-hardening-0.8.2-001": {
+      "sha": "e8a71f838aa0c883933c6cdf08418092c267c361",
+      "commits": []
+    },
+    "main": {
+      "sha": "c8778c8789523920358397c980a2b5b0eab995de",
+      "commits": []
+    },
+    "qualification/scenevibe-e5-stable-work-037": {
+      "sha": "82974e25fffae4d40ed5881d079ad717a07b88ff",
+      "commits": [
+        "82974e25fffae4d40ed5881d079ad717a07b88ff",
+        "a00683bc496dfcb71fb71dbd068a84a713686545",
+        "47f675dbd05218fb1caca2b090fd81c822e513e0",
+        "340f8ac4cd4ef1f2eae1c95d14ea9b8ab709ca9d",
+        "102a0193e862abe64e28d94614eb2cd0fb0e2488",
+        "b02e063c61780904fb868f660f3496e45f70b728",
+        "7413f5743bda804ce28d8b32a9d8f09b3432fa67",
+        "710e04323a0dc13c0e47085b5f7c26d9aeb14b94",
+        "f2c54b0e15f115b8bfe50352184d96f9de310b99",
+        "d1c22d654c2f2d7ffe43789e3207e24997392d09",
+        "66f28e67d70e7dc7367df284ed3f5057e11ab8f1"
+      ]
+    },
+    "work/android-tv-overlay-poc-001": {
+      "sha": "aad41dda0d3ecc92342017e8b7dc8a8888f80843",
+      "commits": []
+    },
+    "work/finaltrack-media-sender-001": {
+      "sha": "d159ff77a90e5ed3d7e9072ca01284724e2ca061",
+      "commits": [
+        "d159ff77a90e5ed3d7e9072ca01284724e2ca061",
+        "ae63d4acfa42be8ff7ae175bd6f604a26e9bd20f",
+        "b9fed329d409cf2270da3d5376f05806cdac72f2",
+        "50ee10b3b9761d1784bd02dc79063413e44d7d75",
+        "e59cb6db2850752e28ef137a25ec13d49eb58962",
+        "d3608d7d8e5bd248f6ffb6e3bbd1026aaf34b7ef"
+      ]
+    },
+    "work/kiro-audio-001-phase-a-audit-architecture-001": {
+      "sha": "daa1b7bae50df64544be95f58b98e5a2870f2e9a",
+      "commits": [
+        "daa1b7bae50df64544be95f58b98e5a2870f2e9a",
+        "150c0832d6f57fbfdcd2603bf0cb01720df158ca",
+        "cbca02a765b85ae66ffdc3d81529fbda2862dea8"
+      ]
+    },
+    "work/kiro-audio-002-local-integration-001": {
+      "sha": "ed8af9f0dd23d97357bfcafc8152d15d7342dbf2",
+      "commits": [
+        "ed8af9f0dd23d97357bfcafc8152d15d7342dbf2",
+        "c19376508eb73424c79e559dc0f671003e1148f3",
+        "12278514d087bceb784d2eedbd2efd6eee4a90c8",
+        "04c1b8c4efc886ea1df0ec546c0e587d500a4fda",
+        "394db8133f7ebc646afa9e5e98b884676797f19c",
+        "b3d3edc2fba50c8f920c693ea8f79377414222a8",
+        "ffe610eb2cd1f2db18bd87814875866faa504d52",
+        "0ae8bc39994a0aaaa8b236dbff73087eabb930ea"
+      ]
+    },
+    "work/mediasession-finaltrack-scheduler-001": {
+      "sha": "b16f12751f7215520e1d14f0123a5ce5a01d8612",
+      "commits": [
+        "b16f12751f7215520e1d14f0123a5ce5a01d8612",
+        "0a4dd60402ff0424966aa8df71f1d4a37e6c7727",
+        "20dda0931d1a93852f46ef4c27f214925a142041",
+        "10ae7072420fce71560f189dd91d0bcd870e046c",
+        "04d49b2a89d74b8387e567ca251a8fe1155fc65a",
+        "6754701b900886fbfb105ae9b3490667922a8536",
+        "fbe0cf86ed0e14106275cd4564225546c5c72a85",
+        "f82efcb7d56701f18e87eb7cf26d98dabc51970d",
+        "cf40c122c52d7465cf64334cb51195eb44ad276d",
+        "ab67f71e96a844b83971bad23b7dfa4d3f01575a",
+        "22ec8f4996cd82e3b7a673e8ad2a5f07b207ecf5",
+        "2dc7c4f583797a377283baefdbdaf077902572ad"
+      ]
+    },
+    "work/mediasession-probe-001": {
+      "sha": "a99ec5a137b1209d2b907304b37fa1991113d586",
+      "commits": [
+        "a99ec5a137b1209d2b907304b37fa1991113d586",
+        "bce108a85db34fc0de0254de3084f27a7b87ee8f",
+        "b4e121bc1be6124649e7dcad16c7040e34135879",
+        "d1e9e2d8fc42b3d4188bccff9b824a8249ba0303",
+        "0f3b7bb6671a6ec782bcf074b996d46b3cfefb5c",
+        "594c263a77f0de94ef2eb05b9d1ae0a9341ad05d",
+        "784625c4a4898f1312b816115bd575b222f4b168",
+        "4ba4c509b9263f2c8110a31aa4446fbef51c3ee5",
+        "74f419fa229c971985134b866e28eb16a0f2ebff",
+        "8d512b93f3dc73be9ebe60b0414b2b5526ba1f00",
+        "55ad52f0b4b523405dd77eb39d7ab0ce70f5f37d"
+      ]
+    },
+    "work/overlay-manifest-foundation-0.10a-tv-001": {
+      "sha": "6167fa729d59e2de0035682a5cf7df9f4782cc9b",
+      "commits": []
+    },
+    "work/public-viewer001-recovery-v35": {
+      "sha": "0c252fc9f2c57e2a12c367187d9ecf9a23570510",
+      "commits": [
+        "0c252fc9f2c57e2a12c367187d9ecf9a23570510"
+      ]
+    },
+    "work/public-viewer001-sony-001a": {
+      "sha": "9b7ad54bef1266efef93bda70bcd033fd8d66670",
+      "commits": [
+        "9b7ad54bef1266efef93bda70bcd033fd8d66670",
+        "f9b819f6c7a18f6750b3edb1f02737b04626fe36",
+        "43216ab39d266dc7bfa0900863a0939ef01dc635",
+        "9d2906779a1d2fbb63feb7bc8cc5ec4863834a87",
+        "9777dd4424c5760ffaf62921cc40e604af2f2d06",
+        "3e491c6177d64e430beeb1da8a8b39384a10e7ab",
+        "6e1c7947e30e73f7202b7ef121b4122ac99fdc75",
+        "d1557a736a8c25c632340df34d1df1fd8440f46e",
+        "048553cee3617b6ca9c91cc62438cf11acb71d0e"
+      ]
+    },
+    "work/scenevibe-accessibility-probe-003": {
+      "sha": "dbe5f4a484d78a3cdc9a9a054ffd9704d9574c75",
+      "commits": [
+        "dbe5f4a484d78a3cdc9a9a054ffd9704d9574c75",
+        "f7a64373a7acf2b1288f0265bcda27e86c6e2508"
+      ]
+    },
+    "work/scenevibe-accessibility-probe-004": {
+      "sha": "b9ee78bd63377787f38d564e5c12286aeb6e049c",
+      "commits": [
+        "b9ee78bd63377787f38d564e5c12286aeb6e049c",
+        "2106db8eba8eaf81d7163f9e315871575cb055a5",
+        "061d85a099de369bcabeb6564156bdb566bd98da",
+        "d7e8abfc57d08ac0f36c4f82f2adf8553f149f5b",
+        "dbe5f4a484d78a3cdc9a9a054ffd9704d9574c75",
+        "f7a64373a7acf2b1288f0265bcda27e86c6e2508"
+      ]
+    },
+    "work/scenevibe-ad-detection-001": {
+      "sha": "78d8c1ee75df6574f8963c27f36eb4ffb8f53927",
+      "commits": []
+    },
+    "work/scenevibe-ad-detection-002": {
+      "sha": "82874ef3fa1fdbefe95a25824549a2c878900080",
+      "commits": []
+    },
+    "work/scenevibe-ad-sync-001": {
+      "sha": "6cb4e759a982cdc496dfb36bfae43e3615428e8c",
+      "commits": []
+    },
+    "work/scenevibe-autonomous-cloud-tv-001d": {
+      "sha": "35ec1482f897bd85ba193fc55ebf012752b07df5",
+      "commits": [
+        "35ec1482f897bd85ba193fc55ebf012752b07df5"
+      ]
+    },
+    "work/scenevibe-autonomous-https-001d": {
+      "sha": "3a24849603f0e88f60946b870cb7b30b327da26c",
+      "commits": []
+    },
+    "work/scenevibe-cloud-android-tv-001": {
+      "sha": "6f9b358df4bac60f2c4bb0580d5dcab328ad874f",
+      "commits": []
+    },
+    "work/scenevibe-cloud-android-tv-002": {
+      "sha": "bca3df66004fa2006ed5afdf81e1a7322ffd37b2",
+      "commits": []
+    },
+    "work/scenevibe-cloud-resource-optimization-001b-recovery": {
+      "sha": "a189671a0b7ec2edac6c9cbfc782f84f955699d8",
+      "commits": []
+    },
+    "work/scenevibe-cloud-resource-optimization-001d": {
+      "sha": "9c2f42ce47881924d29809dadf4584a6906226ac",
+      "commits": []
+    },
+    "work/scenevibe-companion-integration-001": {
+      "sha": "48488253af1d5b5858e4bb4ada58770a14a0d3e2",
+      "commits": [
+        "48488253af1d5b5858e4bb4ada58770a14a0d3e2",
+        "a23f91a3250dc4156491428e60a5304dc61dbe2c",
+        "625bcd62b77b674aa8a1f81c650c9111afdbadd4"
+      ]
+    },
+    "work/scenevibe-companion-integration-001-ux-reference": {
+      "sha": "957d5db367c60128b8f02539944e4d74c04a5cd0",
+      "commits": [
+        "957d5db367c60128b8f02539944e4d74c04a5cd0",
+        "3b445cc6639d792e12dadc05bb532daba07c3b22",
+        "a23f91a3250dc4156491428e60a5304dc61dbe2c",
+        "625bcd62b77b674aa8a1f81c650c9111afdbadd4"
+      ]
+    },
+    "work/scenevibe-companion-mute-integration-002": {
+      "sha": "e3b23874b7ee93383465ef3f4837dc9302314b25",
+      "commits": []
+    },
+    "work/scenevibe-companion-v41": {
+      "sha": "6ea6de58523820ddddd41b2b9ed1b9216ecbc11d",
+      "commits": []
+    },
+    "work/scenevibe-e5-adb-trigger-038": {
+      "sha": "efd3a7983a03458ec1f919d760c10f1b1f9c57ff",
+      "commits": [
+        "efd3a7983a03458ec1f919d760c10f1b1f9c57ff",
+        "9ce38a776bff6cef6ca4a329263095e220b757ef",
+        "4ce923b499343b98c58a05d1c71ed81d0ea82d62",
+        "3672aa611cdf807075adaad717cdddadd8c40724",
+        "47f675dbd05218fb1caca2b090fd81c822e513e0",
+        "340f8ac4cd4ef1f2eae1c95d14ea9b8ab709ca9d",
+        "102a0193e862abe64e28d94614eb2cd0fb0e2488",
+        "b02e063c61780904fb868f660f3496e45f70b728",
+        "7413f5743bda804ce28d8b32a9d8f09b3432fa67",
+        "710e04323a0dc13c0e47085b5f7c26d9aeb14b94",
+        "f2c54b0e15f115b8bfe50352184d96f9de310b99",
+        "d1c22d654c2f2d7ffe43789e3207e24997392d09",
+        "66f28e67d70e7dc7367df284ed3f5057e11ab8f1"
+      ]
+    },
+    "work/scenevibe-e5-foreground-042": {
+      "sha": "8415024b7bee2a93a379a5aabcd2700f8e1cdda3",
+      "commits": [
+        "8415024b7bee2a93a379a5aabcd2700f8e1cdda3",
+        "d2c07c0260ab10bd27beaa43aa73abed0d7c4332",
+        "0e1c96c743d77de771a0f3f6357954b5f4b282d3",
+        "18b360f041c7537037e161591d6204b792800f94",
+        "6416bfb518dda094346471efdd20aa257895fbf9",
+        "bb13d7cf7a1448fc23f6b5e0aebb5c6a1a022ec2",
+        "098f68aa522b100f441bf0aafa6242a1baaaf27b",
+        "0206a498c412dbf70535295e90426488cadede91",
+        "a4453d2a0502a8ae9db750cc6c742eb29c5b3618",
+        "b97aa06885b264d64274dc65f054ffbf2cd6e53e",
+        "24a1b9376eb629567bf018b1a4e967f01625688b",
+        "efac69e664ec0be3aacb1ea9ba81d81b620db15a",
+        "3b640336c1e2c9473ee64505142a8b4afcfce7d6",
+        "efd3a7983a03458ec1f919d760c10f1b1f9c57ff",
+        "9ce38a776bff6cef6ca4a329263095e220b757ef",
+        "4ce923b499343b98c58a05d1c71ed81d0ea82d62",
+        "3672aa611cdf807075adaad717cdddadd8c40724",
+        "47f675dbd05218fb1caca2b090fd81c822e513e0",
+        "340f8ac4cd4ef1f2eae1c95d14ea9b8ab709ca9d",
+        "102a0193e862abe64e28d94614eb2cd0fb0e2488",
+        "b02e063c61780904fb868f660f3496e45f70b728",
+        "7413f5743bda804ce28d8b32a9d8f09b3432fa67",
+        "710e04323a0dc13c0e47085b5f7c26d9aeb14b94",
+        "f2c54b0e15f115b8bfe50352184d96f9de310b99",
+        "d1c22d654c2f2d7ffe43789e3207e24997392d09",
+        "66f28e67d70e7dc7367df284ed3f5057e11ab8f1"
+      ]
+    },
+    "work/scenevibe-e5-native-admission-040": {
+      "sha": "0206a498c412dbf70535295e90426488cadede91",
+      "commits": [
+        "0206a498c412dbf70535295e90426488cadede91",
+        "a4453d2a0502a8ae9db750cc6c742eb29c5b3618",
+        "b97aa06885b264d64274dc65f054ffbf2cd6e53e",
+        "24a1b9376eb629567bf018b1a4e967f01625688b",
+        "efac69e664ec0be3aacb1ea9ba81d81b620db15a",
+        "3b640336c1e2c9473ee64505142a8b4afcfce7d6",
+        "efd3a7983a03458ec1f919d760c10f1b1f9c57ff",
+        "9ce38a776bff6cef6ca4a329263095e220b757ef",
+        "4ce923b499343b98c58a05d1c71ed81d0ea82d62",
+        "3672aa611cdf807075adaad717cdddadd8c40724",
+        "47f675dbd05218fb1caca2b090fd81c822e513e0",
+        "340f8ac4cd4ef1f2eae1c95d14ea9b8ab709ca9d",
+        "102a0193e862abe64e28d94614eb2cd0fb0e2488",
+        "b02e063c61780904fb868f660f3496e45f70b728",
+        "7413f5743bda804ce28d8b32a9d8f09b3432fa67",
+        "710e04323a0dc13c0e47085b5f7c26d9aeb14b94",
+        "f2c54b0e15f115b8bfe50352184d96f9de310b99",
+        "d1c22d654c2f2d7ffe43789e3207e24997392d09",
+        "66f28e67d70e7dc7367df284ed3f5057e11ab8f1"
+      ]
+    },
+    "work/scenevibe-e5-native-l0-l1-035": {
+      "sha": "47f675dbd05218fb1caca2b090fd81c822e513e0",
+      "commits": [
+        "47f675dbd05218fb1caca2b090fd81c822e513e0",
+        "340f8ac4cd4ef1f2eae1c95d14ea9b8ab709ca9d",
+        "102a0193e862abe64e28d94614eb2cd0fb0e2488",
+        "b02e063c61780904fb868f660f3496e45f70b728",
+        "7413f5743bda804ce28d8b32a9d8f09b3432fa67",
+        "710e04323a0dc13c0e47085b5f7c26d9aeb14b94",
+        "f2c54b0e15f115b8bfe50352184d96f9de310b99",
+        "d1c22d654c2f2d7ffe43789e3207e24997392d09",
+        "66f28e67d70e7dc7367df284ed3f5057e11ab8f1"
+      ]
+    },
+    "work/scenevibe-e5-native-stale-position-039": {
+      "sha": "b97aa06885b264d64274dc65f054ffbf2cd6e53e",
+      "commits": [
+        "b97aa06885b264d64274dc65f054ffbf2cd6e53e",
+        "24a1b9376eb629567bf018b1a4e967f01625688b",
+        "efac69e664ec0be3aacb1ea9ba81d81b620db15a",
+        "3b640336c1e2c9473ee64505142a8b4afcfce7d6",
+        "efd3a7983a03458ec1f919d760c10f1b1f9c57ff",
+        "9ce38a776bff6cef6ca4a329263095e220b757ef",
+        "4ce923b499343b98c58a05d1c71ed81d0ea82d62",
+        "3672aa611cdf807075adaad717cdddadd8c40724",
+        "47f675dbd05218fb1caca2b090fd81c822e513e0",
+        "340f8ac4cd4ef1f2eae1c95d14ea9b8ab709ca9d",
+        "102a0193e862abe64e28d94614eb2cd0fb0e2488",
+        "b02e063c61780904fb868f660f3496e45f70b728",
+        "7413f5743bda804ce28d8b32a9d8f09b3432fa67",
+        "710e04323a0dc13c0e47085b5f7c26d9aeb14b94",
+        "f2c54b0e15f115b8bfe50352184d96f9de310b99",
+        "d1c22d654c2f2d7ffe43789e3207e24997392d09",
+        "66f28e67d70e7dc7367df284ed3f5057e11ab8f1"
+      ]
+    },
+    "work/scenevibe-e5-selection-diagnostics-041": {
+      "sha": "bb13d7cf7a1448fc23f6b5e0aebb5c6a1a022ec2",
+      "commits": [
+        "bb13d7cf7a1448fc23f6b5e0aebb5c6a1a022ec2",
+        "098f68aa522b100f441bf0aafa6242a1baaaf27b",
+        "0206a498c412dbf70535295e90426488cadede91",
+        "a4453d2a0502a8ae9db750cc6c742eb29c5b3618",
+        "b97aa06885b264d64274dc65f054ffbf2cd6e53e",
+        "24a1b9376eb629567bf018b1a4e967f01625688b",
+        "efac69e664ec0be3aacb1ea9ba81d81b620db15a",
+        "3b640336c1e2c9473ee64505142a8b4afcfce7d6",
+        "efd3a7983a03458ec1f919d760c10f1b1f9c57ff",
+        "9ce38a776bff6cef6ca4a329263095e220b757ef",
+        "4ce923b499343b98c58a05d1c71ed81d0ea82d62",
+        "3672aa611cdf807075adaad717cdddadd8c40724",
+        "47f675dbd05218fb1caca2b090fd81c822e513e0",
+        "340f8ac4cd4ef1f2eae1c95d14ea9b8ab709ca9d",
+        "102a0193e862abe64e28d94614eb2cd0fb0e2488",
+        "b02e063c61780904fb868f660f3496e45f70b728",
+        "7413f5743bda804ce28d8b32a9d8f09b3432fa67",
+        "710e04323a0dc13c0e47085b5f7c26d9aeb14b94",
+        "f2c54b0e15f115b8bfe50352184d96f9de310b99",
+        "d1c22d654c2f2d7ffe43789e3207e24997392d09",
+        "66f28e67d70e7dc7367df284ed3f5057e11ab8f1"
+      ]
+    },
+    "work/scenevibe-event-driven-architecture-001-study": {
+      "sha": "7f7b04b63766bdf78a22ad11cd9a92c8c6df1fe7",
+      "commits": []
+    },
+    "work/scenevibe-event-driven-architecture-002": {
+      "sha": "34dbc08b746e8fb5b4524eaff29e726be1f938a7",
+      "commits": []
+    },
+    "work/scenevibe-event-driven-architecture-003": {
+      "sha": "9b26ec55ac3f9b316c602b8cc330d2f056dbb501",
+      "commits": []
+    },
+    "work/scenevibe-event-driven-architecture-004": {
+      "sha": "d0bb487d27f1c8e1dbeee75f51d3e73ec90e2375",
+      "commits": []
+    },
+    "work/scenevibe-multiplatform-ad-observation-001": {
+      "sha": "003fdeadb2e57e1cd69aee0db132cd95656afce2",
+      "commits": []
+    },
+    "work/scenevibe-multiplatform-ad-observation-001b": {
+      "sha": "90b55c1c9dcb6894a8285c6a1dbe830a584bba8c",
+      "commits": []
+    },
+    "work/scenevibe-os-m2-qualification-001": {
+      "sha": "0c5a2c1d80eb89446a6bd0059006b2df2940763c",
+      "commits": [
+        "0c5a2c1d80eb89446a6bd0059006b2df2940763c"
+      ]
+    },
+    "work/scenevibe-os-m3-qualification-001": {
+      "sha": "0a0c94a6263c6eab87c0f6da4994185566d50154",
+      "commits": [
+        "0a0c94a6263c6eab87c0f6da4994185566d50154"
+      ]
+    },
+    "work/scenevibe-os-m4-tv-installation-001": {
+      "sha": "076193a36f93365650fc4416cfd442aa89420463",
+      "commits": []
+    },
+    "work/scenevibe-os-m5-scene-event-calendar-001": {
+      "sha": "45c97782479f278632d5d19ec0723eb50af59e87",
+      "commits": []
+    },
+    "work/scenevibe-os-m6-banner-wall-architecture-001": {
+      "sha": "60d3e25c604cd1a0ad0c62f00d97b13c284ed103",
+      "commits": [
+        "60d3e25c604cd1a0ad0c62f00d97b13c284ed103",
+        "662b8b76c3bbb02f09ecfe3e0e03399f77fa495b",
+        "96286b3980a34240159e8b95e1acacede11ec212",
+        "114f29428704848b3e7a5df4af3ed4937a02a61b",
+        "ff62e7c4dd1c4d7d1fd9cdb30e5195bcda994565",
+        "f72d696e3e46fcd994dce251d1ad1e775d56a8a9",
+        "d311c05ecd4c0b73c5e23afa6280e76230f4d0f3",
+        "82009870fafb0b1bb837361557e931459d284221",
+        "a6c0160bd9b0b5c31a187b128d3c52b478b8bb38",
+        "1f1aa52d01cb5c8211a2956acfaa30c43708c8d2",
+        "f2dacd8a75ba9897fb71082fcbc70a429c1acc72",
+        "194175feda28cc2ab992f540f1a2c67f69f70a7a",
+        "eb8dba018572e2f5070f94b9adc6218b2a6fcc59",
+        "95f83cfa2c6f4d1840169980c68ad9b437998f40",
+        "69c248e9fa3ce1ddf0df6f54a0fea353d5ec456e",
+        "d4a39a8701b832f19cef36715f6aa4e1b48a082d",
+        "994f0e2016308dec98a7163cdbd0af9bac850ba0",
+        "3d4b45b83961cb26895b41cb15b290e8f6736daf",
+        "fe99a20a128047da421f93d38f0d07272cca97e8",
+        "2d2c22ac2926531ce728575ab7b87a4b5a66fd99",
+        "92b77df8d62dc6098269f7d61c05f44f0aa0a188",
+        "3f91d66ddfdcd95a4cd47a68ed0060e885ed716b"
+      ]
+    },
+    "work/scenevibe-parcours-autonome-tv-001b": {
+      "sha": "c074d42371d24b1646c5ef065c534f70924ecda5",
+      "commits": []
+    },
+    "work/scenevibe-product-consolidation-001": {
+      "sha": "98040add0832901b1578874972cf4dc5345c7432",
+      "commits": []
+    },
+    "work/scenevibe-product-consolidation-001-q3-s": {
+      "sha": "ded8ab9cd91fd3592f57a46d56c0c142290c41d5",
+      "commits": [
+        "ded8ab9cd91fd3592f57a46d56c0c142290c41d5"
+      ]
+    },
+    "work/scenevibe-prototype-consolidation-005": {
+      "sha": "483aca81cc8ec8b9e2f3d88eb2ab197658485342",
+      "commits": []
+    },
+    "work/scenevibe-prototype-consolidation-005-a": {
+      "sha": "e6ae7f08949e9c67aee8551ba14a9548a8d9649f",
+      "commits": []
+    },
+    "work/scenevibe-public-viewer-001c-recovery-v37": {
+      "sha": "947b109de4a6e91b7757a5cf1eeea27de567d138",
+      "commits": [
+        "947b109de4a6e91b7757a5cf1eeea27de567d138",
+        "0c252fc9f2c57e2a12c367187d9ecf9a23570510"
+      ]
+    },
+    "work/scenevibe-public-viewer-dpad-audit": {
+      "sha": "066b211b191fb085eaed6b77ce72f65bbdd59933",
+      "commits": []
+    },
+    "work/scenevibe-public-viewer-e2e-001-tv": {
+      "sha": "b1ed6637e050348247e21b3526fe1dcc9101f546",
+      "commits": []
+    },
+    "work/scenevibe-real-track-tv-001": {
+      "sha": "1bdac37c2a655041828e4b03b97e6de08a71699a",
+      "commits": []
+    },
+    "work/scenevibe-smartphone-024": {
+      "sha": "8aece982f0eab5122cadbd0c7f1cc8f66e00733d",
+      "commits": []
+    },
+    "work/scenevibe-source-freeze-019": {
+      "sha": "867a2866e033d832fde4bb59787e15d60f8d8ef6",
+      "commits": [
+        "867a2866e033d832fde4bb59787e15d60f8d8ef6"
+      ]
+    },
+    "work/scenevibe-studio-q2d-v40": {
+      "sha": "a236d4cafe00490859b7ae3e9a1454dde1a6f32f",
+      "commits": []
+    },
+    "work/scenevibe-timebase-resync-002": {
+      "sha": "fe3a797197ed4bc36459f1cb4e7fc8627bf88dc4",
+      "commits": [
+        "fe3a797197ed4bc36459f1cb4e7fc8627bf88dc4",
+        "33e59cf26e5f2b3c077e978c797b0b3b2834706e",
+        "650757a34c2f900145e870755171489508715849",
+        "5e68d6d42b895222a6f8f42e0d9e4664d4aa11c6",
+        "43a1acadd69e2e749200c5b17804218a75639303",
+        "8163981b96c1a2f1a203af3430b7f64a92190a07"
+      ]
+    },
+    "work/scenevibe-timebase-resync-003": {
+      "sha": "dda79b4ff55dfba2da04faabd19fe6bf6140c0cf",
+      "commits": [
+        "dda79b4ff55dfba2da04faabd19fe6bf6140c0cf",
+        "ee937ac69c34af3dd6ad96db03537df424f3f245",
+        "753aa18de4c82d7d608a065cb517b6cb67b60471",
+        "7e70f2b4f34b2d12afc272ee7697d7edad141b58",
+        "6100de73c02794e9eb55ebf8b472b74dc09ef85b",
+        "4213cb060bb77cd0cd3f986001861acd1ea3b987",
+        "53510270876b7a721e537c288760710b9e0ebbc3",
+        "c71e49e5d54a404dcfd8d50c1ecf0681eef1f274",
+        "fe3a797197ed4bc36459f1cb4e7fc8627bf88dc4",
+        "33e59cf26e5f2b3c077e978c797b0b3b2834706e",
+        "650757a34c2f900145e870755171489508715849",
+        "5e68d6d42b895222a6f8f42e0d9e4664d4aa11c6",
+        "43a1acadd69e2e749200c5b17804218a75639303",
+        "8163981b96c1a2f1a203af3430b7f64a92190a07"
+      ]
+    },
+    "work/scenevibe-tv-first-003-native-ci": {
+      "sha": "e567309cb44df2bb6eb93ca96d7a34a1a3d0e4a4",
+      "commits": []
+    },
+    "work/scenevibe-tv-first-006-media-observation": {
+      "sha": "cd33f3392332115e95bffee419aa51b1d1d557fe",
+      "commits": []
+    },
+    "work/scenevibe-tv-first-012-cumulative-publication": {
+      "sha": "975e33005cdb59ebf8a37019a87755350295b585",
+      "commits": []
+    },
+    "work/scenevibe-tv-first-013-apk-preparation": {
+      "sha": "414151c4b207544dd417db4a102ee6ccebedbd66",
+      "commits": []
+    },
+    "work/tv-cloud-client-001": {
+      "sha": "f865c3b10d3c9f839bd80c6128e203f78daea29b",
+      "commits": []
+    },
+    "work/tv-media-overlay-001": {
+      "sha": "66a26adfc3ad78872b7443cb01c2b479f2cef675",
+      "commits": [
+        "66a26adfc3ad78872b7443cb01c2b479f2cef675",
+        "f29eac6601fbc37c3eaa727e275f0ea8e568fb8c",
+        "9d4e77688daea367c5cef4332b1dbde4e62f5542",
+        "dbc43436cfb42ef82fe56422bd544f89a8b522c0",
+        "758d958419aad5e370a52b7966c68c51bdb68a28",
+        "33a716903104f77fb8d9c1d707214509c5b2d29b",
+        "da15e501a1dc8136e4f63de33241617911be1891",
+        "4ac795260feceec170454c74fdf1e476c39cdcbc",
+        "0b910844ad0b1a0e4b03296e36eb0df80a55e51c",
+        "14cbbd63f8de51f819fd3e42cf1ef5dd4d600f9d",
+        "44bddabb40ae91eaa280ac3bce6e52c4d363e09a"
+      ]
+    },
+    "work/tv-pairing-authenticated-lan-001": {
+      "sha": "5637b0109d82c61652e201393b599825c02d1e9d",
+      "commits": []
+    },
+    "work/tv-post-qualification-hygiene-001": {
+      "sha": "4c0dcd31ce277718b59302c3c11b864afc62b2a8",
+      "commits": []
+    },
+    "work/tv-recovery-observability-001": {
+      "sha": "ad51cf3e3b06fedd888eef0b464394af0a1df24c",
+      "commits": []
+    }
+  }
+}

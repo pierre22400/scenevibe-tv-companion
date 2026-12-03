@@ -86,6 +86,30 @@
           <p id="ad-observation" role="note">Sonde désactivée · aucune protection automatique.</p>
         </details>
         <p>Les touches de la télévision restent au lecteur.</p>
+        <section aria-labelledby="multi-title">
+          <h2 id="multi-title">Observation multi-plateforme — expérimental</h2>
+          <p>
+            Lecture seule des signaux publics Netflix ou Disney+.
+            Aucun commentaire n’est bloqué, arrêté ou déclenché par cette observation.
+            Choisis une campagne ; son marqueur absent ne prouve pas l’absence de publicité.
+          </p>
+          <label for="multi-platform">Campagne à observer</label>
+          <select id="multi-platform">
+            <option value="NETFLIX">Netflix Android TV</option>
+            <option value="DISNEY_PLUS">Disney+ Android TV</option>
+          </select>
+          <button id="multi-observe" type="button" aria-pressed="false">Observation multi-plateforme : OFF</button>
+          <button id="multi-ad" type="button">Je vois une publicité commencer</button>
+          <button id="multi-content" type="button">Le film ou l’épisode reprend</button>
+          <button id="multi-seek" type="button">Je viens d’avancer ou de reculer dans la vidéo</button>
+          <button id="multi-pause" type="button">Je viens de mettre la vidéo en pause</button>
+          <p>
+            Ces boutons enregistrent uniquement ce que tu observes.
+            Ils ne commandent pas Netflix ou Disney+.
+            Appuie juste après l’événement.
+          </p>
+          <p id="multi-observation" role="note">Désactivée · aucune conclusion physique disponible.</p>
+        </section>
       </section>
       <p id="status" role="status" aria-live="polite">Entre le code de la télévision.</p>
     </main>

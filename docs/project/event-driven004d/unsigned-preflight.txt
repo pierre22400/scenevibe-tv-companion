@@ -1,0 +1,9 @@
+SceneVibe 004-D · Prévalidation APK
+
+Source Android f14d7d05f0d0563767c1053d7e0ec481377e89ef.
+Passerelle de fixture, compilation locale, aucun déploiement ni installation.
+Référence v43 téléchargée du run 46308225396, artefact 15329190837.
+SHA-256 et certificat M5 de la référence vérifiés.
+Package, VersionCode 44, VersionName, absence de flag debuggable vérifiés.
+Seule permission supplémentaire · ACCESS_NETWORK_STATE, normale sur Android.
+APK fixture non signée. Aucun artefact M5 v44.

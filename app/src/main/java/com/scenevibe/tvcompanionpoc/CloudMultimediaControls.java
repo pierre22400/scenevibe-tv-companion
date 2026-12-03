@@ -36,8 +36,10 @@ final class CloudMultimediaControls {
     CloudMultimediaControls(Activity activity,Supplier<TvFirst008Source> owner) {
         this.activity=activity;this.owner=owner;
         root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
+        // REAL TRACK G11 moves this existing view to Mes Tracks; no duplicate network controls.
+        root.setTag("scenevibe-private-multimedia");
         status=new TextView(activity);status.setTextColor(0xFFFFFFFF);status.setTextSize(17);root.addView(status);
-        catalogue=button("Charger le catalogue multimédia privé",this::catalogue);
+        catalogue=button(BuildConfig.PUBLIC_VIEWER_001?"Charger mes Tracks privées":"Charger le catalogue multimédia privé",this::catalogue);
         restore=button("Relire le cache multimédia local",this::restore);
         items=new LinearLayout(activity);items.setOrientation(LinearLayout.VERTICAL);root.addView(items);
         if(BuildConfig.CLOUD_MULTIMEDIA_SERVICE){
@@ -75,11 +77,17 @@ final class CloudMultimediaControls {
         catalogue.setEnabled(ready && source.accountStage()==TvAccountSource.AccountStage.ASSOCIATED);
         restore.setEnabled(ready);
         for(int i=0;i<items.getChildCount();i++)items.getChildAt(i).setEnabled(catalogue.isEnabled());
-        String state=source==null?"Association disponible dans le parcours Compte.":source.accountMessage();
+        String state=BuildConfig.PROTOTYPE_005 ? "Retrouve les Tracks privées autorisées dans Studio privé."
+                : source==null?"Association disponible dans le parcours Compte.":source.accountMessage();
+        if(BuildConfig.PUBLIC_VIEWER_001){
+            String active=TvFirst009TextServiceOwner.privateTrackTitle();
+            status.setText((BuildConfig.MEDIA_UNIVERSAL && !BuildConfig.PROTOTYPE_005?"Compte historique · "+BuildConfig.CLOUD_ORIGIN+"/tv\n":"")+result+"\n"+state+(active.isEmpty()?"":"\nTrack privée sélectionnée pour la restitution · "+active));
+        }else{
         status.setText("Cloud → Android TV · multimédia expérimental\n"+result+"\n"+state
                 +(BuildConfig.CLOUD_MULTIMEDIA_SERVICE?(BuildConfig.ADSYNC_NONDESTRUCTIVE?"\nÉtat technique : ":"\nAdmission locale explicite requise. ")+TvFirst009TextServiceOwner.status().code:
                     "\nLe cache n'arme pas la restitution. L'identité d'édition et le mapping MEDIA restent à qualifier."));
-        if(BuildConfig.ADSYNC_NONDESTRUCTIVE)status.append("\n"+TvFirst009TextServiceOwner.multimediaAvailability()
+        }
+        if(BuildConfig.ADSYNC_NONDESTRUCTIVE && (!BuildConfig.PUBLIC_VIEWER_001 || TvFirst009TextServiceOwner.publicCommand()==null))status.append("\n"+TvFirst009TextServiceOwner.multimediaAvailability()
                 +(TvFirst009TextServiceOwner.multimediaActive()?"\nAdmission conservée tant que consentement et reçu restent valides.":"\nNouvelle confirmation de restitution depuis le cache ; aucun retéléchargement requis."));
         if(activate!=null){
             activate.setEnabled(ready && preparedCache!=null && source.accountStage()==TvAccountSource.AccountStage.ASSOCIATED
@@ -129,6 +137,11 @@ final class CloudMultimediaControls {
 
     /** Separate catalogue discovery from the user's confirmed private assignment and download. */
     private void confirm(String publication,String title) {
+        if(BuildConfig.MEDIA_UNIVERSAL && TvFirst009TextServiceOwner.controlBusy()){
+            result="Track privée historique demandée : « "+title+" » · aucun téléchargement en cours. Arrête d’abord les commentaires de « "
+                    +TvFirst009TextServiceOwner.selectedTrackTitle()+" » puis sélectionne la Track à télécharger.";
+            refresh();return;
+        }
         TvCompanionDialogs.builder(activity).setTitle("Télécharger cette track ?").setMessage(title
                 +"\nLes fichiers seront vérifiés et conservés dans le cache privé de SceneVibe.")
                 .setNegativeButton("Annuler",null).setPositiveButton("Télécharger",(dialog,which)->download(publication)).show();
@@ -161,15 +174,28 @@ final class CloudMultimediaControls {
         refresh();
     }
 
+    /** Décrit les comptes réels du cache manuel sans annoncer une détection publicitaire universelle. */
+    private String activationMessage() {
+        int audio=preparedCache.track.audio.size(),total=preparedCache.track.calendar.events().size();
+        if(BuildConfig.MEDIA_UNIVERSAL)return "Active "+(total-audio)+" TEXT et "+audio+" AUDIO de « "+preparedCache.track.title()
+                +" ». Ouvre Prime Video avec l’œuvre de ton choix. Les commentaires suivent sa position de lecture.";
+        return "Active "+(total-audio)+" TEXT et "+audio+" AUDIO de « "+preparedCache.track.title()+" ». "
+                +"Confirme Columbo — Eaux troubles et l'édition de référence. La protection Prime doit être activée séparément. "
+                +"Si une publicité n'est pas reconnue, suspends les commentaires et recale le temps du film avant de reprendre.";
+    }
+
     /** Require a fresh owner decision; UNKNOWN is never silently converted into editorial evidence. */
     private void confirmActivation(){
         if(preparedCache==null || activate==null || !activate.isEnabled())return;
         TvCompanionDialogs.builder(activity).setTitle("Admission locale TEXT + AUDIO")
-                .setMessage(BuildConfig.ADSYNC_NONDESTRUCTIVE?"Active les 16 TEXT et 3 MP3 du cache pour l'édition de référence Columbo — Eaux troubles. Cette confirmation autorise le démarrage ; les allers-retours et interruptions MEDIA ne la renouvellent pas. Une véritable expiration/révocation reste bloquante. Publicité non observable : suspension manuelle disponible.":BuildConfig.ADSYNC_PROTOTYPE?"Confirme l'édition de référence de Columbo — Eaux troubles et l'activation des 16 TEXT et 3 tonalités. Pendant une publicité, suspends manuellement les commentaires ; confirme ensuite la reprise et le temps du film. La détection publicitaire automatique n'est pas prouvée.":"Confirme que tu utilises l'édition de référence de Columbo — Eaux troubles, sans publicité, et que tu autorises les 16 commentaires écrits et les 3 tonalités de qualification. Les changements d'édition ou de publicité imposent l'arrêt.")
+                .setMessage(BuildConfig.REAL_TRACK_E2E_001?activationMessage():BuildConfig.ADSYNC_NONDESTRUCTIVE?"Active les 16 TEXT et 3 MP3 du cache pour l'édition de référence Columbo — Eaux troubles. Cette confirmation autorise le démarrage ; les allers-retours et interruptions MEDIA ne la renouvellent pas. Une véritable expiration/révocation reste bloquante. Publicité non observable : suspension manuelle disponible.":BuildConfig.ADSYNC_PROTOTYPE?"Confirme l'édition de référence de Columbo — Eaux troubles et l'activation des 16 TEXT et 3 tonalités. Pendant une publicité, suspends manuellement les commentaires ; confirme ensuite la reprise et le temps du film. La détection publicitaire automatique n'est pas prouvée.":"Confirme que tu utilises l'édition de référence de Columbo — Eaux troubles, sans publicité, et que tu autorises les 16 commentaires écrits et les 3 tonalités de qualification. Les changements d'édition ou de publicité imposent l'arrêt.")
                 .setNegativeButton("Annuler",null).setPositiveButton("Je confirme · Activer",(dialog,which)->{
                     boolean started=TvFirst009TextServiceOwner.requestMultimediaStart(activity,owner.get(),preparedCache,true);
                     if(started){TvFirst009TextServiceOwner.setMultimediaTextEnabled(textEnabled);TvFirst009TextServiceOwner.setMultimediaAudioEnabled(audioEnabled);}
-                    result=started?"Démarrage du service demandé ; attente d'une identité MEDIA compatible.":"Admission refusée : vérifie compte, permissions et mapping de référence.";refresh();
+                    result=BuildConfig.MEDIA_UNIVERSAL
+                            ?started?"Track privée historique sélectionnée · attente de l’horloge Prime Video.":"Vérifie le cache, les autorisations Android et l’association au compte historique."
+                            :started?"Démarrage du service demandé ; attente d'une identité MEDIA compatible.":"Admission refusée : vérifie compte, permissions et mapping de référence.";
+                    refresh();
                 }).show();
     }
 

@@ -41,6 +41,8 @@ public final class MainActivity extends Activity {
     private TextView textQualificationStatus;
     private Button textActivateButton,textStopButton;
     private CloudMultimediaControls cloudMultimedia;
+    private StudioPrivateControls studioPrivate;
+    private ManualInboxControls004c manualInbox;
     private DeveloperTab developerTab;
     private String developerHandoff;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -50,10 +52,14 @@ public final class MainActivity extends Activity {
      * is true it also refreshes the LAN pairing status exactly as before.
      */
     private final Runnable statusRefresh = new Runnable() {
+
+        /** Rafraîchit les projections locales visibles sans lancer de découverte. */
         @Override public void run() {
+            if (manualInbox != null) manualInbox.refresh();
             if (BuildConfig.TVFIRST_TEXT_SONY_QUALIFICATION) {
                 refreshTextQualification();
                 if (cloudMultimedia!=null) cloudMultimedia.refresh();
+                if (studioPrivate!=null) studioPrivate.refresh();
                 if (presentation!=null) presentation.refreshRuntime();
                 handler.postDelayed(this,1000L);return;
             }
@@ -76,13 +82,68 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         LinearLayout controls = createRuntimeControls();
+        if (BuildConfig.PUBLIC_ACQUISITION_003 && !BuildConfig.MANUAL_INBOX_004C) addButton(controls,"Reprendre la Track publique acquise",
+                () -> PublicCompanionService.resumeAcquired(this));
+        if (!BuildConfig.MANUAL_INBOX_004C && !BuildConfig.EVENT_004_GATEWAY.isEmpty()) {
+            boolean listening = PublicCompanionService.eventChannelEnabled(this);
+            addButton(controls, listening ? "Suspendre la réception des nouveaux envois" : "Rétablir la réception des nouveaux envois", () -> {
+                PublicCompanionService.setEventChannelEnabled(this, !listening);
+                recreate();
+            });
+        }
+        if (BuildConfig.PUBLIC_VIEWER_001) {
+            // These controls are registered and styled by the existing Settings focus controller.
+            addButton(controls, "Associer ma TV au catalogue public",
+                    () -> startActivity(new Intent(this, PublicPairingActivity.class)));
+        }
         presentation = new TvShellController(this, controls, this::presentationStatus,
-                this::openDiagnostics, savedInstanceState);
+                this::openDiagnostics, savedInstanceState, this::publicLibraryStatus);
+        if(!BuildConfig.STUDIO_PRIVATE_ORIGIN.isEmpty()){
+            studioPrivate=new StudioPrivateControls(this,presentation::refreshStudioPrivateTargets);
+            presentation.setStudioPrivatePage(studioPrivate.view());
+        }
         if(BuildConfig.TVUX_DEVELOPER_OVERLAY){
             developerTab=new DeveloperTab(this,()->presentation.back());
             presentation.setDeveloperPage(developerTab.view());
         }
-        setContentView(presentation.view());
+        if(BuildConfig.PUBLIC_AUTONOMOUS_001B && !BuildConfig.PUBLIC_VIEWER_001){
+            LinearLayout publicFrame=new LinearLayout(this);publicFrame.setOrientation(LinearLayout.VERTICAL);
+            Button associate=new Button(this);associate.setText("Associer ma TV au catalogue public");associate.setTag("public-associate-tv");
+            associate.setOnClickListener(v->startActivity(new Intent(this,PublicPairingActivity.class)));
+            publicFrame.addView(associate,new LinearLayout.LayoutParams(-1,-2));
+            publicFrame.addView(presentation.view(),new LinearLayout.LayoutParams(-1,0,1));setContentView(publicFrame);
+        }else setContentView(presentation.view());
+        if (BuildConfig.MANUAL_INBOX_004C) {
+            manualInbox = new ManualInboxControls004c(this, presentation::refreshManualInboxTargets);
+            presentation.setManualInboxPage(manualInbox.view());
+            boolean launch = ManualInboxControls004c.launcher(savedInstanceState != null, getIntent());
+            if (launch) presentation.openManualLibrary();
+            PublicCompanionService.openManualLibrary(this, launch);
+        }
+    }
+
+    /** Lit la boîte si le lanceur rouvre explicitement l'Activity déjà existante. */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (manualInbox != null && ManualInboxControls004c.launcher(false, intent)) {
+            presentation.openManualLibrary();
+            PublicCompanionService.openManualLibrary(this, true);
+        }
+    }
+
+    /** Formate la projection reçue du service sans relire de fichier, autorisation ni paquet. */
+    private String publicLibraryStatus() {
+        var entries=PublicCompanionService.library();
+        String active=TvFirst009TextServiceOwner.publicCommand();
+        long now=android.os.SystemClock.elapsedRealtime();
+        java.util.StringJoiner rows=new java.util.StringJoiner("\n\n");
+        if(BuildConfig.MEDIA_UNIVERSAL && TvFirst009TextServiceOwner.multimediaActive())
+            rows.add(TvFirst009TextServiceOwner.multimediaAvailability());
+        if(entries.isEmpty())rows.add("Les Tracks reçues depuis le catalogue Web apparaissent ici.");
+        for(PublicLibraryEntry entry:entries)rows.add(entry.describe(active,now)
+                +(BuildConfig.MEDIA_UNIVERSAL && entry.state==PublicLibraryEntry.State.WAITING
+                        ?" · le titre est confirmé après vérification du paquet":""));
+        return rows.toString();
     }
 
     /**
@@ -185,11 +246,11 @@ public final class MainActivity extends Activity {
             addButton(controls, "Reset pairing", this::resetPairing);
             addButton(controls, "Connect to SceneVibe Cloud", this::connectCloud);
             addButton(controls, "Disconnect cloud", this::disconnectCloud);
-            autostartButton = addButton(controls, autostartLabel(), this::toggleAutostart);
+            if (!BuildConfig.MANUAL_INBOX_004C) autostartButton = addButton(controls, autostartLabel(), this::toggleAutostart);
             addButton(controls, "Diagnostics", this::openDiagnostics);
         } else {
             // Consumer mode (section 15): a short, plain-language control list.
-            autostartButton = addButton(controls, autostartLabel(), this::toggleAutostart);
+            if (!BuildConfig.MANUAL_INBOX_004C) autostartButton = addButton(controls, autostartLabel(), this::toggleAutostart);
             addButton(controls, "Start SceneVibe", () -> startOverlay(OverlayService.ACTION_TOP));
             addButton(controls, "Stop SceneVibe", this::stopOverlay);
             addButton(controls, "Connect to SceneVibe Cloud", this::connectCloud);
@@ -246,6 +307,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if(studioPrivate!=null && !BuildConfig.MANUAL_INBOX_004C) PublicCompanionService.resumeStudio(this,false);
         if(BuildConfig.TVUX_DEVELOPER_OVERLAY)Log.i("SceneVibeControls","event=ACTIVITY_RESUMED");
         if(BuildConfig.TVUX_DEVELOPER_OVERLAY){
             if(developerHandoff!=null){TvFirst009TextServiceOwner.cancelDeveloperHandoff(developerHandoff);developerHandoff=null;}

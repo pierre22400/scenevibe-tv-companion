@@ -32,12 +32,16 @@ final class TvFirst009TextServiceOwner {
     private static final String CHANNEL="scenevibe_text_qualification";
     private static final String TAG="SceneVibeText009";
     private static final int NOTIFICATION=1009;
-    private static Pending pending;
-    private static long nextOwner,liveOwner;
+    private static volatile Pending pending;
+    private static long nextOwner;
+    private static volatile long liveOwner;
+    private static boolean studioCacheSwitch;
     private static TvFirst009TextServiceOwner liveInstance;
     private static boolean multimediaTextPreference=true,multimediaAudioPreference=true;
     private static boolean adSyncPreference;
     private static Status latest=new Status("STOPPED",-1,false,0,-1);
+    private static final ManualTrackActivation005a manualActivation=new ManualTrackActivation005a();
+    private static String deactivatingTitle="", deactivatedTitle="", suspendedTitle="", suspendedPublicCommand="";
     private final OverlayService service;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final long owner=++nextOwner;
@@ -48,8 +52,14 @@ final class TvFirst009TextServiceOwner {
     private CompanionControlPanel controlPanel;
     private static Context preferenceContext;
     private LocalDeveloperServer localControls;
+    private MultiPlatformAdObservationProbe multiObservation;
+    private com.scenevibe.tvcompanionpoc.ad.MultiPlatformObservationLog.Platform multiCampaign;
+    private MediaSessionProbe idleDiagnosticProbe;
+    private final Runnable multiLifetime=this::watchMultiLifetime;
     private static final String SHOW_INTERACTIVE="com.scenevibe.tvcompanionpoc.SHOW_INTERACTIVE_CONTROLS";
     private static final DeveloperOverlayState developer=new DeveloperOverlayState();
+    /** Distinguish admission refusal, an existing window and an accepted window request from actual focus evidence. */
+    enum ShortcutResult { WINDOW_REQUESTED, ALREADY_OPEN, NOT_READY, PERMISSION_REQUIRED, WINDOW_REFUSED }
     private static final String DEV_ENABLE="com.scenevibe.tvcompanionpoc.DEVELOPER_ENABLE";
     private static final String DEV_PREPARE="com.scenevibe.tvcompanionpoc.DEVELOPER_PREPARE";
     static final String SHOW_CONTROLS="com.scenevibe.tvcompanionpoc.SHOW_COMPANION_CONTROLS";
@@ -88,7 +98,7 @@ final class TvFirst009TextServiceOwner {
             switch(event) {
                 case "PERMISSION_REQUIRED": case "COLUMBO_CACHE_NOT_READY": case "SERVICE_START_FAILED":
                 case "FOREGROUND_SERVICE_FAILED": case "EXPLICIT_START_REQUIRED": case "START_PROOF_INVALID":
-                case "CACHE_OR_PERMISSION_UNAVAILABLE": case "MEDIA_IDENTITY_BLOCKED": case "POSITION_UNKNOWN":
+                case "CACHE_OR_PERMISSION_UNAVAILABLE": case "MEDIA_IDENTITY_BLOCKED": case "CLOUD_SOURCE_ADMISSION_BLOCKED": case "POSITION_UNKNOWN":
                 case "MEDIA_CLOCK_UNUSABLE": case "CACHE_OR_CONSENT_INVALID": case "SESSION_UNAVAILABLE":
                 case "CAPTURE_TIMEOUT": case "RUNTIME_FAILED": case "MEDIA_UNAVAILABLE": case "MEDIA_CLOCK_INVALID":
                 case "MEDIA_IDENTITY_INVALID": case "CONSENT_CLOCK_INVALID": case "CONSENT_EXPIRED":
@@ -118,13 +128,102 @@ final class TvFirst009TextServiceOwner {
     /** Return process-local diagnostics without starting work or reading application secrets. */
     static Status status() { return latest; }
 
+    /** Accept only the current system shortcut callback; never start, restore or associate a Track here. */
+    static ShortcutResult openFromAccessibilityShortcut(){
+        if(!BuildConfig.COMPANION_MUTE_002 || Looper.myLooper()!=Looper.getMainLooper())return ShortcutResult.NOT_READY;
+        TvFirst009TextServiceOwner owner=liveInstance;
+        if(owner==null || !owner.foreground || owner.closing || liveOwner!=owner.owner
+                || owner.multimedia==null || !owner.multimedia.isActive())return ShortcutResult.NOT_READY;
+        if(!Settings.canDrawOverlays(owner.service) || !NotificationAccess.isGranted(owner.service))return ShortcutResult.PERMISSION_REQUIRED;
+        if(!owner.multimedia.shortcutReady())return ShortcutResult.NOT_READY;
+        if(owner.controlPanel!=null && owner.controlPanel.isOpen() && !owner.controlPanel.isPrepared()
+                && !owner.controlPanel.isMonitoring())return ShortcutResult.ALREADY_OPEN;
+        owner.ensureControlPanel();
+        return owner.controlPanel.openFromShortcut()?ShortcutResult.WINDOW_REQUESTED:ShortcutResult.WINDOW_REFUSED;
+    }
+
     /** Report only a current one-use handoff or service lifetime, without starting or restoring it. */
     static boolean controlBusy() {
         return liveOwner!=0 || pending!=null && SystemClock.elapsedRealtime()<pending.deadline;
     }
 
+    /** Retient le geste explicite à travers un travail local asynchrone ou un dialogue. */
+    static long manualChoiceEpoch() { return manualActivation.epoch(); }
+
+    /** Refuse les résultats d'un geste interrompu par la veille, même après le réveil. */
+    static boolean acceptsManualChoice(long epoch) {
+        return !BuildConfig.STABILIZATION_005A || manualActivation.accepts(epoch);
+    }
+
+    /** Le passage en veille ferme uniquement la restitution locale du pilote, sans changer l'acquisition. */
+    static void manualPowerChanged(boolean standby) {
+        if (!BuildConfig.STABILIZATION_005A) return;
+        manualActivation.powerChanged(standby);
+        if (!standby) return;
+        if (pending!=null && pending.multimedia!=null) pending=null;
+        TvFirst009TextServiceOwner previous=liveInstance;
+        if(previous==null || previous.multimedia==null || previous.closing) return;
+        suspendedTitle=previous.multimedia.trackTitle();
+        String command=previous.multimedia.publicCommand();
+        suspendedPublicCommand=command==null?"":command;
+        previous.destroy();
+        previous.service.stopSelf();
+        record("MANUAL_STANDBY",-1,false);
+    }
+
+    /** Distingue une sélection obsolète, un arrêt en cours et un propriétaire MEDIA encore valide. */
+    static boolean manualLocalChoiceAvailable() {
+        if(!BuildConfig.STABILIZATION_005A) return !controlBusy();
+        if(studioCacheSwitch || !deactivatingTitle.isEmpty() || !acceptsManualChoice(manualChoiceEpoch())) return false;
+        return !controlBusy() || liveInstance!=null && liveInstance.multimedia!=null
+                && !liveInstance.closing && liveInstance.multimedia.awaitingTrackReselection();
+    }
+
+    /** Libère un jeton définitivement retraité après un nouveau consentement et avant le prochain handoff. */
+    private static void replaceRetiredManualSelection() {
+        TvFirst009TextServiceOwner previous=liveInstance;
+        if(!BuildConfig.STABILIZATION_005A || previous==null || previous.multimedia==null
+                || !previous.multimedia.awaitingTrackReselection()) return;
+        previous.detachMultiObservation();
+        if(previous.watch!=null) {previous.main.removeCallbacks(previous.watch);previous.watch=null;}
+        if(previous.controlPanel!=null) previous.controlPanel.close();
+        CloudMultimediaSession retired=previous.multimedia;
+        previous.multimedia=null;
+        liveOwner=0;
+        liveInstance=null;
+        retired.close();
+        record("MANUAL_RESELECT",-1,false);
+    }
+
+    /** Présente le titre seulement après la clôture effective du moteur de commentaires. */
+    static String manualDeactivatedTitle() {return deactivatedTitle;}
+
+    /** Présente la Track retenue lors d'une veille ou d'un remplacement du jeton MEDIA. */
+    static String manualSuspendedTitle() {
+        if(liveInstance!=null && liveInstance.multimedia!=null && liveInstance.multimedia.awaitingTrackReselection())
+            return liveInstance.multimedia.trackTitle();
+        return suspendedTitle;
+    }
+
+    /** Identifie précisément une ligne publique, même si plusieurs titres sont identiques. */
+    static boolean manualSuspendedPublic(String command) {
+        if(liveInstance!=null && liveInstance.multimedia!=null && liveInstance.multimedia.awaitingTrackReselection())
+            return command.equals(liveInstance.multimedia.publicCommand());
+        return !suspendedPublicCommand.isEmpty() && command.equals(suspendedPublicCommand);
+    }
+
+    /** Reserve the private cache switch only while no MEDIA owner exists. */
+    static synchronized boolean beginStudioCacheSwitch() {
+        if(studioCacheSwitch || controlBusy())return false;
+        studioCacheSwitch=true;return true;
+    }
+
+    /** Release cache switching after success or rollback, without touching MEDIA preferences. */
+    static synchronized void endStudioCacheSwitch() {studioCacheSwitch=false;}
+
     /** Explicit TV button only: check permissions/readiness before requesting the existing foreground service. */
-    static boolean requestStart(Activity activity,TvFirst008Source source) {
+    static synchronized boolean requestStart(Activity activity,TvFirst008Source source) {
+        if(studioCacheSwitch)return false;
         if (!BuildConfig.TVFIRST_TEXT_SONY_QUALIFICATION || Looper.myLooper()!=Looper.getMainLooper()) return false;
         if (pending!=null && SystemClock.elapsedRealtime()>=pending.deadline) pending=null;
         if (liveOwner!=0 || pending!=null) return false;
@@ -148,32 +247,102 @@ final class TvFirst009TextServiceOwner {
     /** Stop only this app's existing service; never clear credentials, cache or a Cloud association. */
     static void requestStop(Context context) {
         if (!BuildConfig.TVFIRST_TEXT_SONY_QUALIFICATION) return;
+        rememberPublicStop(context);
+        if (BuildConfig.STABILIZATION_005A && multimediaActive()) deactivatingTitle=selectedTrackTitle();
         pending=null;
         record("STOP_REQUESTED",latest.positionMs,false);
         context.stopService(new Intent(context,OverlayService.class));
         if (liveOwner==0) record("STOPPED",-1,false);
     }
 
+    /** Conserve l'arrêt volontaire de cette commande, y compris depuis la notification. */
+    private static void rememberPublicStop(Context context) {
+        String publicCommand=publicCommand();
+        if(BuildConfig.PUBLIC_AUTONOMOUS_001B && publicCommand!=null){
+            android.content.SharedPreferences preferences=context.getSharedPreferences("public001d_playback",0);
+            preferences.edit().putString("stoppedCommand",publicCommand)
+                    .putLong("stoppedVersion",preferences.getLong("observedVersion",-1)).commit();
+        }
+    }
+
     /** Explicit local confirmation only; cache restoration and receipt callbacks never call this method. */
-    static boolean requestMultimediaStart(Activity activity,TvFirst008Source source,MultimediaPrivateCache.Prepared prepared,
+    static synchronized boolean requestMultimediaStart(Activity activity,TvFirst008Source source,MultimediaPrivateCache.Prepared prepared,
             boolean ownerConfirmedReferenceEdition) {
-        if(!BuildConfig.CLOUD_MULTIMEDIA_SERVICE || Looper.myLooper()!=Looper.getMainLooper() || controlBusy())return false;
+        if(studioCacheSwitch)return false;
+        if(!BuildConfig.CLOUD_MULTIMEDIA_SERVICE || Looper.myLooper()!=Looper.getMainLooper()
+                || !manualLocalChoiceAvailable())return false;
         if(!Settings.canDrawOverlays(activity) || !NotificationAccess.isGranted(activity)){
             record("PERMISSION_REQUIRED",-1,false);return false;
         }
         TvFirst008Source.MultimediaReference reference=source==null?null:source.confirmedMultimediaReference(prepared);
         if(reference==null){record("CACHE_OR_CONSENT_REQUIRED",-1,false);return false;}
         CloudMultimediaAdmission admitted=CloudMultimediaAdmission.admit(reference,ownerConfirmedReferenceEdition);
-        if(admitted==null){record("MEDIA_IDENTITY_BLOCKED",-1,false);return false;}
+        if(admitted==null){record("CLOUD_SOURCE_ADMISSION_BLOCKED",-1,false);return false;}
+        replaceRetiredManualSelection();
         Pending request=new Pending(admitted);pending=request;record("START_REQUESTED",-1,false);
         try{activity.startForegroundService(new Intent(activity,OverlayService.class).setAction(MULTIMEDIA_START).putExtra(EXTRA,request.nonce));return true;}
         catch(RuntimeException refused){pending=null;record("SERVICE_START_FAILED",-1,false);return false;}
     }
 
+    /** L'action Web après le code TV est l'unique décision ; aucun dialogue local n'est ajouté. */
+    static synchronized boolean requestPublicStart(Context context,PublicRuntimeReference reference) {
+        return requestPublicStart(context,reference,false);
+    }
+
+    /** Autorise le remplacement d'un jeton retiré pour le seul choix local explicite. */
+    static synchronized boolean requestPublicStart(Context context,PublicRuntimeReference reference,boolean explicit) {
+        if(studioCacheSwitch)return false;
+        if(!BuildConfig.PUBLIC_AUTONOMOUS_001B || Looper.myLooper()!=Looper.getMainLooper()
+                || (explicit? !manualLocalChoiceAvailable() : controlBusy()))return false;
+        if(BuildConfig.STABILIZATION_005A && !acceptsManualChoice(manualChoiceEpoch()))return false;
+        if(!Settings.canDrawOverlays(context) || !NotificationAccess.isGranted(context)){record("PERMISSION_REQUIRED",-1,false);return false;}
+        CloudMultimediaAdmission admitted=CloudMultimediaAdmission.admitPublic(reference);
+        if(admitted==null){record("CLOUD_SOURCE_ADMISSION_BLOCKED",-1,false);return false;}
+        if(explicit)replaceRetiredManualSelection();
+        Pending request=new Pending(admitted);pending=request;record("START_REQUESTED",-1,false);
+        try{context.startForegroundService(new Intent(context,OverlayService.class).setAction(MULTIMEDIA_START).putExtra(EXTRA,request.nonce));return true;}
+        catch(RuntimeException refused){pending=null;record("SERVICE_START_FAILED",-1,false);return false;}
+    }
+
     /** Read the same requested switches from either surface; opening a view never resets them. */
-    static boolean multimediaTextEnabled(){return multimediaTextPreference;}
+    static boolean multimediaTextEnabled(){
+        PublicViewerPreferences viewer=activeViewerPreferences();
+        return viewer==null?multimediaTextPreference:viewer.text();
+    }
     /** AUDIO state belongs to the service owner, not a second Settings/panel preference. */
-    static boolean multimediaAudioEnabled(){return multimediaAudioPreference;}
+    static boolean multimediaAudioEnabled(){
+        PublicViewerPreferences viewer=activeViewerPreferences();
+        return viewer==null?multimediaAudioPreference:viewer.audio();
+    }
+    /** Résout les préférences de la session courante sans toucher aux réglages privés. */
+    private static PublicViewerPreferences activeViewerPreferences(){
+        return liveInstance==null || liveInstance.multimedia==null?null:liveInstance.multimedia.viewerPreferences();
+    }
+    /** Applique à la session publique active les choix déjà enregistrés durablement. */
+    static void applyViewerPreferences(){
+        PublicViewerPreferences viewer=activeViewerPreferences();
+        if(viewer!=null){
+            liveInstance.multimedia.setTextEnabled(viewer.text());
+            liveInstance.multimedia.setAudioEnabled(viewer.audio());
+        }
+    }
+    /** Retourne seulement la commande de la session publique réellement ouverte. */
+    static String publicCommand(){return liveInstance==null || liveInstance.multimedia==null || !liveInstance.multimedia.isActive()?null:liveInstance.multimedia.publicCommand();}
+
+    /** Indique la Track sélectionnée pendant une transition de cache, quel que soit son domaine. */
+    static String selectedTrackTitle() {
+        return multimediaActive()?liveInstance.multimedia.trackTitle():"";
+    }
+
+    /** Indique le paquet privé sélectionné par le propriétaire MEDIA en cours. */
+    static String privateTrackTitle(){
+        if(!multimediaActive() || publicCommand()!=null)return "";
+        return liveInstance.multimedia.trackTitle();
+    }
+    /** Permet l'installation différée uniquement après un arrêt MEDIA observé. */
+    static boolean publicMediaEnded(){return publicCommand()!=null && liveInstance.multimedia.publicMediaEnded();}
+    /** Seule une préparation publique sans lecture engagée peut céder devant un nouvel envoi. */
+    static boolean publicMayYield(){return publicCommand()!=null && liveInstance.multimedia.publicMayYield();}
 
     /** Reuse a system-owned PendingIntent to the non-exported service, without launching MainActivity. */
     static PendingIntent panelIntent(Context context) {
@@ -261,6 +430,7 @@ final class TvFirst009TextServiceOwner {
     static boolean setLocalControlEnabled(boolean enabled){
         if(!BuildConfig.ADSYNC_NONDESTRUCTIVE || liveInstance==null)return false;
         TvFirst009TextServiceOwner owner=liveInstance;
+        owner.detachMultiObservation();
         if(owner.localControls!=null){owner.localControls.close();owner.localControls=null;}
         if(!enabled)return true;if(!developer.enabled() || !owner.foreground)return false;
         try{owner.localControls=new LocalDeveloperServer(owner::localCommand,filename->{
@@ -279,7 +449,15 @@ final class TvFirst009TextServiceOwner {
         LocalDeveloperServer origin=localControls;
         main.post(()->{if(!pending.compareAndSet(true,false)){done.countDown();return;}
             try{if(closing || localControls!=origin || origin==null || !origin.isLive())return;answer.set(localCommandNow(command,value));}
-            catch(Exception refused){try{answer.set(localStatus().put("result","Commande refusée ; état SceneVibe conservé."));}catch(Exception unavailable){/* No fictional OFF snapshot is returned. */}}finally{done.countDown();}});
+            catch(Exception refused){try{
+                JSONObject state=localStatus().put("result","Commande refusée ; état SceneVibe conservé.");
+                if("multiobserve".equals(command) || "multimark".equals(command)){
+                    String code=refused.getMessage();
+                    if(!java.util.Arrays.asList("MEDIA_ACCESS_REQUIRED","LOCAL_CONTROL_REQUIRED","MULTIMEDIA_OR_IDLE_SERVICE_REQUIRED","SERVICE_CLOSING","OBSERVATION_DISABLED","ANNOTATION_REFUSED","CAMPAIGN_STOP_REQUIRED").contains(code))code="DIAGNOSTIC_UNAVAILABLE";
+                    state.put("diagnosticRefusal",code).put("result","Observation refusée : "+code+" · état SceneVibe conservé.");
+                    Log.w("SceneVibeMultiAd","event=COMMAND_REFUSED code="+code);
+                }answer.set(state);
+            }catch(Exception unavailable){/* No fictional OFF snapshot is returned. */}}finally{done.countDown();}});
         if(!done.await(2,java.util.concurrent.TimeUnit.SECONDS)){pending.set(false);throw new IllegalStateException("LOCAL_COMMAND_TIMEOUT");}
         if(answer.get()==null)throw new IllegalStateException("LOCAL_COMMAND_REFUSED");return answer.get();
     }
@@ -308,6 +486,17 @@ final class TvFirst009TextServiceOwner {
                 if(multimediaActive())multimedia.setAdProtectionEnabled(Boolean.parseBoolean(value));
                 feedback=multimediaActive()?("true".equals(value)?"Protection publicitaire expérimentale ON · reprise soumise aux preuves MEDIA.":
                         "Protection publicitaire OFF · référence v25, commentaires possibles pendant une publicité."):"Service arrêté ; protection indisponible.";break;
+            case "multiobserve":
+                if("OFF".equals(value))detachMultiObservation();
+                else {
+                    var requestedPlatform=com.scenevibe.tvcompanionpoc.ad.MultiPlatformObservationLog.Platform.valueOf(value);
+                    if(multiObservation!=null && multiCampaign!=requestedPlatform)throw new IllegalStateException("CAMPAIGN_STOP_REQUIRED");
+                    if(multiObservation==null)startMultiObservation(requestedPlatform);
+                }
+                feedback="Observation multi-plateforme : "+value+" · lecture seule, aucune autorité sur les commentaires.";break;
+            case "multimark":
+                if(multiObservation==null)throw new IllegalStateException("OBSERVATION_DISABLED");
+                multiObservation.annotate(value);feedback="Annotation enregistrée ; aucun effet sur la restitution.";break;
             case "calibrate":try{AdSyncController.Calibration calibrated=controls.calibrate(AdSyncController.parseFilmTime(value),false);return localStatus().put("result",calibrated.message);}
                 catch(IllegalArgumentException invalid){return localStatus().put("result",AdSyncController.Calibration.FORMAT_INVALID.message);}
             case "panel":
@@ -325,7 +514,35 @@ final class TvFirst009TextServiceOwner {
                 .put("commentState",multimediaActive()?multimedia.commentState():"SERVICE_STOPPED")
                 .put("adObservation",multimediaActive()?multimedia.adObservationStatus():new JSONObject().put("enabled",false).put("candidate","UNCERTAIN").put("reason","SERVICE_STOPPED"))
                 .put("adProtection",multimediaActive()?multimedia.adProtectionStatus():new JSONObject().put("enabled",false).put("state","NORMAL").put("allow",true).put("reason","SERVICE_STOPPED"))
+                .put("multiObservation",multiObservation==null?new JSONObject().put("enabled",false).put("reason","EXPERIMENT_DISABLED")
+                        .put("conclusion","INSUFFICIENT_EVIDENCE").put("mode","OBSERVATION_ONLY_NO_COMMENT_AUTHORITY"):multiObservation.status())
                 .put("focus",developerFocusStatus()).put("sync",adSyncStatus()).put("runtime",multimediaAvailability()).put("access","PHONE_LOCAL_NOT_SONY_DPAD");
+    }
+
+    /** Explicit phone opt-in only; reuse the running sampler, or the same probe inside the idle existing service. */
+    private void startMultiObservation(com.scenevibe.tvcompanionpoc.ad.MultiPlatformObservationLog.Platform platform){
+        if(!BuildConfig.ADSYNC_NONDESTRUCTIVE || !foreground || closing || localControls==null || !localControls.isLive())throw new IllegalStateException("LOCAL_CONTROL_REQUIRED");
+        if(!NotificationAccess.isGranted(service))throw new IllegalStateException("MEDIA_ACCESS_REQUIRED");
+        if(session!=null)throw new IllegalStateException("MULTIMEDIA_OR_IDLE_SERVICE_REQUIRED");
+        if(multimedia!=null && !multimedia.isActive())throw new IllegalStateException("SERVICE_CLOSING");
+        detachMultiObservation();multiCampaign=platform;
+        multiObservation=new MultiPlatformAdObservationProbe(platform,snapshot->multimedia==null?
+                com.scenevibe.tvcompanionpoc.ad.MultiPlatformObservationLog.Compatibility.NOT_EVALUATED:multimedia.diagnosticCompatibility(snapshot));
+        if(multimedia!=null)multimedia.setDiagnosticObserver(multiObservation);
+        else{idleDiagnosticProbe=new MediaSessionProbe(service);idleDiagnosticProbe.setDiagnosticObserver(multiObservation);idleDiagnosticProbe.start();}
+        main.postDelayed(multiLifetime,1000);
+    }
+    /** Never leave an unbounded diagnostic monitor after the existing two-hour local control lifetime. */
+    private void watchMultiLifetime(){if(multiObservation==null)return;
+        if(closing || localControls==null || !localControls.isLive()){detachMultiObservation();return;}
+        main.postDelayed(multiLifetime,1000);
+    }
+    /** Detach only diagnostic callbacks; preference, admission, cache and Prime protection remain untouched. */
+    private void detachMultiObservation(){
+        main.removeCallbacks(multiLifetime);
+        if(multimedia!=null && multiObservation!=null)multimedia.setDiagnosticObserver(null);
+        if(idleDiagnosticProbe!=null){idleDiagnosticProbe.stop();idleDiagnosticProbe=null;}
+        if(multiObservation!=null){multiObservation.close();multiObservation=null;}multiCampaign=null;
     }
     /** Restore only requested channel preferences; no cache, consent, mode or playback permit is persisted here. */
     static void initMultimediaPreferences(Context context){
@@ -367,6 +584,12 @@ final class TvFirst009TextServiceOwner {
             @Override public void resume(){if(multimediaActive()){if(!BuildConfig.ADSYNC_NONDESTRUCTIVE && !adSyncEnabled())setAdSyncEnabled(true);resumeMultimediaComments();}}
             /** Refresh and diagnose using the actual live service, without a new admission. */
             @Override public AdSyncController.Calibration calibrate(long time,boolean seek){return calibrateMultimediaResult(time,seek);}
+            /** The integrated main Companion supplies the actual private/public Track-clock port. */
+            @Override public boolean supportsManualRecalibration(){return BuildConfig.COMPANION_MUTE_002;}
+            /** Bind the edit to the current service session; no experimental Netflix clock is constructed. */
+            @Override public CompanionControlPanel.ManualEdit beginManualEdit(boolean resume){
+                return liveInstance==null || liveInstance.multimedia==null?null:liveInstance.multimedia.beginManualEdit(resume);
+            }
         };
     }
 
@@ -378,9 +601,19 @@ final class TvFirst009TextServiceOwner {
     }
 
     /** Route a visual preference only to the current multimedia lifetime. */
-    static void setMultimediaTextEnabled(boolean enabled){multimediaTextPreference=enabled;savePreference("text",enabled);if(liveInstance!=null && liveInstance.multimedia!=null)liveInstance.multimedia.setTextEnabled(enabled);}
+    static void setMultimediaTextEnabled(boolean enabled){
+        PublicViewerPreferences viewer=activeViewerPreferences();
+        if(viewer!=null){if(viewer.setText(enabled))applyViewerPreferences();return;}
+        multimediaTextPreference=enabled;savePreference("text",enabled);
+        if(liveInstance!=null && liveInstance.multimedia!=null)liveInstance.multimedia.setTextEnabled(enabled);
+    }
     /** Route an audio preference only to SceneVibe's current local MP3 port. */
-    static void setMultimediaAudioEnabled(boolean enabled){multimediaAudioPreference=enabled;savePreference("audio",enabled);if(liveInstance!=null && liveInstance.multimedia!=null)liveInstance.multimedia.setAudioEnabled(enabled);}
+    static void setMultimediaAudioEnabled(boolean enabled){
+        PublicViewerPreferences viewer=activeViewerPreferences();
+        if(viewer!=null){if(viewer.setAudio(enabled))applyViewerPreferences();return;}
+        multimediaAudioPreference=enabled;savePreference("audio",enabled);
+        if(liveInstance!=null && liveInstance.multimedia!=null)liveInstance.multimedia.setAudioEnabled(enabled);
+    }
     /** Expose actual distinct native STARTED resources as bounded process-local diagnostics. */
     static int multimediaAudioStarted(){return liveInstance==null || liveInstance.multimedia==null?0:liveInstance.multimedia.audioResourcesStarted();}
     /** Expose original TEXT windows requested by the real service, without claiming physical display. */
@@ -397,6 +630,11 @@ final class TvFirst009TextServiceOwner {
     static com.scenevibe.tvcompanionpoc.calendar.MediaCalendarScheduler.AudioDiagnostics multimediaAudioDiagnostics(int ordinal){return liveInstance==null || liveInstance.multimedia==null?null:liveInstance.multimedia.audioDiagnostics(ordinal);}
     /** Report only the local comment-player lifecycle, never the platform player's transport object. */
     static String multimediaAudioState(){return liveInstance==null || liveInstance.multimedia==null?"IDLE":liveInstance.multimedia.audioState();}
+
+    /** Read explicit local suspension independently of MEDIA pause or channel preferences. */
+    static boolean multimediaManuallySuspended(){return liveInstance!=null && liveInstance.multimedia!=null && liveInstance.multimedia.manuallySuspended();}
+    /** Read the single current Track clock without exposing an admission or any video-player control. */
+    static long multimediaTrackPosition(){return liveInstance==null || liveInstance.multimedia==null?-1:liveInstance.multimedia.trackPosition();}
 
     /** Return whether a multimedia service already owns a current admitted lifetime. */
     static boolean multimediaActive(){return liveInstance!=null && liveInstance.multimedia!=null && liveInstance.multimedia.isActive();}
@@ -472,6 +710,8 @@ final class TvFirst009TextServiceOwner {
             return Service.START_NOT_STICKY;
         }
         if (intent!=null && STOP.equals(intent.getAction())) {
+            if(BuildConfig.PUBLIC_VIEWER_001)rememberPublicStop(service);
+            if(BuildConfig.STABILIZATION_005A && multimediaActive())deactivatingTitle=selectedTrackTitle();
             record("STOPPED",-1,false);destroy();service.stopSelf();return Service.START_NOT_STICKY;
         }
         if(BuildConfig.ADSYNC_PROTOTYPE && intent!=null && ("SCENEVIBE_COMMENT_SUSPEND".equals(intent.getAction())
@@ -493,12 +733,21 @@ final class TvFirst009TextServiceOwner {
                     (request.reference==null || !request.reference.isCurrent(SystemClock.elapsedRealtime()) || !DIGEST.equals(request.reference.binding.digest)))) {
             fail("START_PROOF_INVALID");return Service.START_NOT_STICKY;
         }
+        var diagnosticCampaign=multiCampaign;detachMultiObservation();
         liveOwner=owner;liveInstance=this;latest=new Status("WAITING_MEDIA",-1,true,0,-1);
-        if(multimediaRequest)multimedia=CloudMultimediaSession.open(service,request.multimedia,this::observed,
-                multimediaTextPreference,multimediaAudioPreference);
+        if(multimediaRequest){
+            PublicViewerPreferences viewer=request.multimedia.viewerPreferences();
+            multimedia=CloudMultimediaSession.open(service,request.multimedia,this::observed,
+                viewer==null?multimediaTextPreference:viewer.text(),viewer==null?multimediaAudioPreference:viewer.audio());
+        }
         else session=TvFirst009TextSession.openConfirmed(service,request.reference,
                     TvFirst009TextRuntime.Decision.OWNER_LOCAL_AD_FREE_QUALIFICATION,this::observed);
         if (session==null && multimedia==null) { fail("CACHE_OR_PERMISSION_UNAVAILABLE");return Service.START_NOT_STICKY; }
+        if(BuildConfig.STABILIZATION_005A && multimedia!=null){
+            deactivatedTitle="";suspendedTitle="";suspendedPublicCommand="";
+        }
+        if(diagnosticCampaign!=null && multimedia!=null)try{startMultiObservation(diagnosticCampaign);}
+            catch(RuntimeException unavailable){detachMultiObservation();Log.w("SceneVibeMultiAd","event=REATTACH_UNAVAILABLE payloadOmitted=true");}
         watch=new Runnable() {
             /** Retire notification/probe after permission loss or self-closing consent/cache authority. */
             @Override public void run() {
@@ -537,11 +786,15 @@ final class TvFirst009TextServiceOwner {
     void destroy() {
         if (closing) return;
         closing=true;
+        detachMultiObservation();
         if(localControls!=null){localControls.close();localControls=null;}
         if(controlPanel!=null){controlPanel.close();controlPanel=null;}
         if (watch!=null) main.removeCallbacks(watch);
         if (session!=null) { session.close();session=null; }
         if (multimedia!=null) { multimedia.close();multimedia=null; }
+        if (BuildConfig.STABILIZATION_005A && liveOwner==owner && !deactivatingTitle.isEmpty()) {
+            deactivatedTitle=deactivatingTitle;deactivatingTitle="";suspendedTitle="";suspendedPublicCommand="";
+        }
         if (liveInstance==this){liveInstance=null;if(BuildConfig.TVUX_DEVELOPER_OVERLAY)developer.disable();}
         if (liveOwner==owner) {
             if (latest.active) record("STOPPED",-1,false);
@@ -556,6 +809,7 @@ final class TvFirst009TextServiceOwner {
         String explanation;
         switch(current.code) {
             case "CACHE_OR_CONSENT_REQUIRED": explanation="Vérifie le compte et la révision du cache avant une nouvelle admission.";break;
+            case "CLOUD_SOURCE_ADMISSION_BLOCKED": explanation="Track téléchargée mais source éditoriale non admise par cette version de SceneVibe. Aucun commentaire. Ne pas modifier le cache ou l'identité du film.";break;
             case "MEDIA_IDENTITY_INVALID": case "MEDIA_IDENTITY_BLOCKED": explanation="Épisode non reconnu : métadonnées absentes ou différentes. Aucun commentaire.";break;
             case "POSITION_UNKNOWN": explanation="Position MEDIA inconnue. Aucun commentaire.";break;
             case "MEDIA_CLOCK_INVALID": case "MEDIA_CLOCK_UNUSABLE": explanation="Horloge MEDIA inutilisable. Aucun commentaire.";break;
@@ -570,16 +824,23 @@ final class TvFirst009TextServiceOwner {
             case "PERMISSION_REQUIRED": explanation="Autorisations de superposition et d’accès MEDIA nécessaires, à accorder manuellement.";break;
             case "OVERLAY_PERMISSION_REQUIRED": explanation="Superposition refusée par Android. Effets bloqués ; admission et cache conservés tant qu’ils restent valides.";break;
             case "MEDIA_PERMISSION_REQUIRED": explanation="Accès MEDIA refusé par Android. Effets bloqués ; admission et cache conservés tant qu’ils restent valides.";break;
-            case "MEDIA_PLAYING": explanation="Épisode reconnu par le contrat historique. Lecture MEDIA suivie.";break;
+            case "MEDIA_PLAYING": explanation=BuildConfig.MEDIA_UNIVERSAL?"Lecture suivie sur l’horloge Prime Video.":"Épisode reconnu par le contrat historique. Lecture MEDIA suivie.";break;
             case "MEDIA_PAUSED": explanation="Lecture en pause : commentaires gelés.";break;
-            case "MEDIA_UNAVAILABLE": case "SESSION_CHANGED": case "CLOCK_JUMP": case "FRESH_POSITION_FROZEN": case "OBSERVATION_STALE": case "WAITING_MEDIA": case "SESSION_UNAVAILABLE": case "CAPTURE_TIMEOUT": explanation="En attente d’une session MEDIA reconnue. Aucun commentaire sans identité et position.";break;
+            case "MEDIA_BUFFERING": explanation="Prime Video charge la lecture. La sélection est conservée.";break;
+            case "MEDIA_RESELECT_REQUIRED": explanation="La session Prime Video a changé. Arrête les commentaires et choisis à nouveau la Track.";break;
+            case "MEDIA_STOPPED": explanation="Prime Video a arrêté la lecture. Choisis de nouveau la Track pour relancer les commentaires.";break;
+            case "CLOCK_JUMP": case "FRESH_POSITION_FROZEN": case "OBSERVATION_STALE":
+                explanation=BuildConfig.MEDIA_UNIVERSAL?"Capture Prime Video inutilisable. Restitution suspendue jusqu’à une horloge valide.":"En attente d’une session MEDIA reconnue. Aucun commentaire sans identité et position.";break;
+            case "MEDIA_UNAVAILABLE": case "SESSION_CHANGED": case "WAITING_MEDIA": case "SESSION_UNAVAILABLE": case "CAPTURE_TIMEOUT":
+                explanation=BuildConfig.MEDIA_UNIVERSAL?"Attente d’une session Prime Video avec une position valide.":"En attente d’une session MEDIA reconnue. Aucun commentaire sans identité et position.";break;
             case "START_REQUESTED": explanation="Démarrage TEXT demandé volontairement.";break;
             case "STOPPED": case "STOP_REQUESTED": explanation="Restitution TEXT arrêtée.";break;
             default: explanation="Qualification TEXT indisponible ; consulte le code diagnostic. Aucun secours automatique.";
         }
         long now=SystemClock.elapsedRealtime();
         return explanation+"\nÉtat courant : "+current.code+" · observé "+age(current.updatedAtMs,now)
-                +"\nTEXT : "+(current.active?"ON — session armée (sans garantie d’affichage)":controlBusy()?"transition demandée":"OFF")
+                +(BuildConfig.MEDIA_UNIVERSAL?"\nRestitution : "+multimediaAvailability():
+                "\nTEXT : "+(current.active?"ON — session armée (sans garantie d’affichage)":controlBusy()?"transition demandée":"OFF"))
                 +"\nDernier incident mémorisé : "+current.lastIssue+(current.lastIssueAtMs<0?"":" · "+age(current.lastIssueAtMs,now))
                 +"\nDernier événement de rendu : "+(current.lastRenderAtMs<0?"NONE":"TEXT_RENDER_REQUESTED · "+age(current.lastRenderAtMs,now))
                 +"\nRequêtes de rendu — session courante ou dernière session : "+current.renderRequests

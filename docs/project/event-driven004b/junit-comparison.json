@@ -1,0 +1,30 @@
+{
+  "previous": {
+    "suites": 129,
+    "cases": 1488,
+    "passed": 1487,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "current": {
+    "suites": 130,
+    "cases": 1490,
+    "passed": 1489,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "added": [
+    "com.scenevibe.tvcompanionpoc.TvEventTicketReuseTest.expiredTicketStopsWithoutContactingGateway",
+    "com.scenevibe.tvcompanionpoc.TvEventTicketReuseTest.resumeSameTicketAcrossTwoGatewayInstances"
+  ],
+  "missing": [],
+  "changed": []
+}

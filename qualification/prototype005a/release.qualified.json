@@ -1,0 +1,91 @@
+{
+  "verdict": "PASS",
+  "gateway": "https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app",
+  "neonBranch": "br-polished-sound-bahrpcri",
+  "cloudCommit": "62def256745163d4305ff0d51e715268bfaa5758",
+  "deploymentId": "dpl_CB3ExF2uFbMzXkELm5mdRHVuTkqr",
+  "nativeRunId": 46856681567,
+  "hostedRunId": 46907965366,
+  "checks": {
+    "publicPc": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/24731f9ec67354febdec03802242ad3b55ce0d66/qualification/prototype005a/evidence/hosted-005a-results.md"
+    },
+    "publicMobile": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/blob/8c59bf338e7dc2a83d1677a0ff5de560f1b33aeb/infra/event-driven004/prototype005a-evidence/viewer-smoke.json"
+    },
+    "qr": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/24731f9ec67354febdec03802242ad3b55ce0d66/qualification/prototype005a/evidence/hosted-005a-results.md"
+    },
+    "studio": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46907965366/artifacts/15618444396"
+    },
+    "private": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/24731f9ec67354febdec03802242ad3b55ce0d66/qualification/prototype005a/evidence/hosted-005a-results.md"
+    },
+    "privateDenied": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/blob/8c59bf338e7dc2a83d1677a0ff5de560f1b33aeb/infra/event-driven004/PROTOTYPE-005A-RESULTS.md"
+    },
+    "androidReceipt": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46907965366/artifacts/15618444396"
+    },
+    "offlinePlayback": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46907965366/artifacts/15618444396"
+    },
+    "explicitSelection": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/blob/62def256745163d4305ff0d51e715268bfaa5758/infra/event-driven004/prototype005.test.ts"
+    },
+    "networkRecovery": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46907965366/artifacts/15618444396"
+    },
+    "wake": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46907965366/artifacts/15618444396"
+    },
+    "groupedOpen": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/24731f9ec67354febdec03802242ad3b55ce0d66/qualification/prototype005a/evidence/hosted-005a-results.md"
+    },
+    "inbox24h": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/interface-scenevibe/blob/62def256745163d4305ff0d51e715268bfaa5758/infra/event-driven004/prototype005.test.ts"
+    },
+    "privateContinuity": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/24731f9ec67354febdec03802242ad3b55ce0d66/qualification/prototype005a/evidence/hosted-005a-results.md"
+    },
+    "progress": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46856681567/artifacts/15592430569"
+    },
+    "reselect": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/b96acbd55bc82372518bd2e459b14f444ee9b99f/qualification/prototype005a/evidence/android-46.log"
+    },
+    "deactivation": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/24731f9ec67354febdec03802242ad3b55ce0d66/qualification/prototype005a/evidence/hosted-005a-results.md"
+    },
+    "cacheAndPairing": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46856681567/artifacts/15592430569"
+    },
+    "regressionInventory": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/b96acbd55bc82372518bd2e459b14f444ee9b99f/qualification/prototype005a/unit-inventory.json"
+    },
+    "rollback": {
+      "result": "PASS",
+      "evidence": "https://github.com/pierre22400/scenevibe-tv-companion/blob/b96acbd55bc82372518bd2e459b14f444ee9b99f/qualification/prototype005a/evidence/android-47.log"
+    }
+  }
+}

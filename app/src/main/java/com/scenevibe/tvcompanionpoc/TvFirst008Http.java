@@ -32,9 +32,11 @@ final class TvFirst008Http implements TvFirst008HttpPort {
                 if (bytes.length > 16_384) throw TvFirst008Wire.invalid();
                 connection.setRequestProperty("Content-Type", "application/json"); connection.setDoOutput(true);
                 connection.setFixedLengthStreamingMode(bytes.length);
+                SceneVibeNetwork005a.attempt("private-association");
                 try (java.io.OutputStream output = connection.getOutputStream()) { output.write(bytes); }
-            }
+            } else SceneVibeNetwork005a.attempt("private-association");
             int status = connection.getResponseCode();
+            SceneVibeNetwork005a.reply("private-association",status);
             if (status < 200 || status >= 300) throw new Failure(status);
             int declared = connection.getContentLength();
             if (declared > 2_000_000) throw TvFirst008Wire.invalid();

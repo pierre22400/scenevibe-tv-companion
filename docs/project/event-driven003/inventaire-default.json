@@ -1,0 +1,27 @@
+{
+  "previous": {
+    "suites": 125,
+    "cases": 1452,
+    "passed": 1451,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "current": {
+    "suites": 125,
+    "cases": 1452,
+    "passed": 1451,
+    "skipped": 1,
+    "failure": 0,
+    "error": 0,
+    "skipped_cases": [
+      "com.scenevibe.tvcompanionpoc.M1CloudInteropTest.originalColumboProjectionIsInstallable"
+    ]
+  },
+  "added": [],
+  "missing": [],
+  "changed": []
+}

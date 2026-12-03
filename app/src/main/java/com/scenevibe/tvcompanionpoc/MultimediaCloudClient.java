@@ -59,8 +59,21 @@ final class MultimediaCloudClient {
     }
 
     private final Session session;private final Port port;
+    private final ManualTrackDownload005a progress;
     /** Capture explicit collaborators only; construction performs no HTTP or secret read. */
-    MultimediaCloudClient(Session session,Port port) {if(session==null||port==null)throw new IllegalArgumentException("MISSING_TRANSPORT_PORT");this.session=session;this.port=port;}
+    MultimediaCloudClient(Session session,Port port) {this(session,port,null);}
+
+    /** Ajoute un observateur mémoire facultatif, sans état partagé entre transferts. */
+    MultimediaCloudClient(Session session,Port port,ManualTrackDownload005a progress) {
+        if(session==null || port==null)throw new IllegalArgumentException("MISSING_TRANSPORT_PORT");
+        this.session=session;this.port=port;this.progress=progress;
+    }
+
+    /** Le manifeste valide donne le total des MP3, que le cache privé déduplique déjà. */
+    void expectMedia(MultimediaDeliveryProfile profile) {if(progress!=null)progress.expectResources(profile,true);}
+
+    /** Maintient la barre visible pendant la vérification locale et le reçu. */
+    void verifyingMedia() {if(progress!=null)progress.verifying();}
     /** Check cancellation and the current association before every effect. */
     void check() {MultimediaDeliveryProfile.require(session.current(),"DOWNLOAD_CANCELLED_OR_STALE_GENERATION");}
     /** Construct only fixed same-origin paths and encoded query values. */
@@ -71,21 +84,39 @@ final class MultimediaCloudClient {
         if(resource!=null)result+="&resourceId="+URLEncoder.encode(resource,"UTF-8");return result;
     }
     /** Read one exact MIME/size-bounded response and preserve raw bytes for digest verification. */
+    /** Accept bounded chunked bytes without a declared length; expected resource sizes and hashes remain mandatory. */
     private byte[] request(String method,String action,Binding binding,String resource,byte[] body,String mime,int maximum,long expected) throws Exception {
         check();
         try(Reply reply=port.open(method,path(action,binding,resource),session.token(),body)) {
             MultimediaDeliveryProfile.require(reply.status==200,"MULTIMEDIA_HTTP_REFUSED");
             String media=reply.mime==null?"":reply.mime.split(";",2)[0].trim();
-            MultimediaDeliveryProfile.require(mime.equals(media) && reply.length>=0 && reply.length<=maximum && (expected<0||reply.length==expected),"HTTP_MIME_OR_SIZE_REFUSED");
+            MultimediaDeliveryProfile.require(mime.equals(media) && reply.length>=-1 && reply.length<=maximum
+                    && (expected<0||reply.length<0||reply.length==expected),"HTTP_MIME_OR_SIZE_REFUSED");
             try(ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
+                boolean mediaBody=progress!=null && ("package".equals(action) || "manifest".equals(action) || "resource".equals(action));
+                if(mediaBody)progress.downloading();
                 byte[] buffer=new byte[8192];int count;
-                while((count=reply.input.read(buffer))!=-1) {check();MultimediaDeliveryProfile.require(bytes.size()+count<=maximum,"HTTP_BYTE_BUDGET");bytes.write(buffer,0,count);}
-                check();MultimediaDeliveryProfile.require(bytes.size()==reply.length && (expected<0||bytes.size()==expected),"HTTP_TRUNCATED");return bytes.toByteArray();
+                while((count=reply.input.read(buffer))!=-1) {
+                    check();MultimediaDeliveryProfile.require(bytes.size()+count<=maximum,"HTTP_BYTE_BUDGET");
+                    bytes.write(buffer,0,count);
+                    if(mediaBody)progress.received(count);
+                }
+                check();MultimediaDeliveryProfile.require((reply.length<0||bytes.size()==reply.length)
+                        && (expected<0||bytes.size()==expected),"HTTP_TRUNCATED");return bytes.toByteArray();
             }
         }
     }
     /** Discover a bounded owner-authorized private catalogue, without granting rendering. */
     JSONObject publications() throws Exception {return new JSONObject(TvFirst008Wire.utf8(request("GET","publications",null,null,null,"application/json",200_000,-1)));}
+    /** Read the Q2-only enriched list over the existing device proof. */
+    JSONObject studioLibrary() throws Exception {
+        return new JSONObject(TvFirst008Wire.utf8(request("GET","library",null,null,null,"application/json",240_000,-1)));
+    }
+    /** Discover the latest requested private revision or report bounded download progress. */
+    JSONObject studioInbox(JSONObject progress) throws Exception {
+        byte[] body=progress==null?null:progress.toString().getBytes(StandardCharsets.UTF_8);
+        return new JSONObject(TvFirst008Wire.utf8(request(progress==null?"GET":"POST","inbox",null,null,body,"application/json",16_384,-1)));
+    }
     /** Read the actual OS revision rather than assuming continuity with a legacy SHADOW counter. */
     long currentRevision() throws Exception {
         JSONObject current=new JSONObject(TvFirst008Wire.utf8(request("GET","association",null,null,null,"application/json",16_384,-1)));

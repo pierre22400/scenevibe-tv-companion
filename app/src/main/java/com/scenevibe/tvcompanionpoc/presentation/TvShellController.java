@@ -53,6 +53,8 @@ public final class TvShellController {
     private final RuntimeReader runtime;
     private final Runnable openTechnicalDiagnostics;
     private final LinearLayout runtimeControls;
+    private final View multimediaControls;
+    private final java.util.function.Supplier<String> publicLibraryReader;
     private final TvNavigation navigation = new TvNavigation();
     private final Map<String, View> targets = new LinkedHashMap<>();
     private final Map<TvNavigation.Screen, Button> menu = new LinkedHashMap<>();
@@ -60,16 +62,27 @@ public final class TvShellController {
     private final ScrollView scroll;
     private final TextView connection;
     private TextView accountStatus, diagnosticConnection, diagnosticService, diagnosticDevice;
+    private TextView publicLibraryStatus;
+    private Button tracksAccount;
     private boolean restoring;
     private String defaultFocus;
-    private View developerPage;
+    private View developerPage, studioPrivatePage, manualInboxPage;
 
     /** Builds one shell and reuses the real control View tree instead of static placeholders. */
     public TvShellController(Activity activity, LinearLayout runtimeControls, RuntimeReader runtime,
             Runnable openTechnicalDiagnostics, Bundle savedState) {
+        this(activity,runtimeControls,runtime,openTechnicalDiagnostics,savedState,null);
+    }
+
+    /** Ajoute la lecture publique à la présentation du même écran et du même parcours privé. */
+    public TvShellController(Activity activity, LinearLayout runtimeControls, RuntimeReader runtime,
+            Runnable openTechnicalDiagnostics, Bundle savedState, java.util.function.Supplier<String> publicLibraryReader) {
         this.activity = activity;
         this.ui = new TvViews(activity);
         this.runtimeControls = runtimeControls;
+        this.multimediaControls = BuildConfig.REAL_TRACK_E2E_001
+                ? runtimeControls.findViewWithTag("scenevibe-private-multimedia") : null;
+        this.publicLibraryReader = BuildConfig.PUBLIC_VIEWER_001 ? publicLibraryReader : null;
         this.runtime = runtime;
         this.openTechnicalDiagnostics = openTechnicalDiagnostics;
         source = TvSourceFactory.create(activity);
@@ -117,7 +130,8 @@ public final class TvShellController {
         String[] icons = BuildConfig.TVUX_DEVELOPER_OVERLAY?new String[]{"house","bookmark","settings","settings","activity"}:new String[]{"house","bookmark","settings","activity"};
         for (int i = 0; i < sections.length; i++) {
             TvNavigation.Screen section = sections[i];
-            Button button = ui.button(s(labels[i]), false, () -> {
+            Button button = ui.button(section == TvNavigation.Screen.TRACKS && this.publicLibraryReader != null
+                    ? "Bibliothèque" : s(labels[i]), false, () -> {
                 remember(); navigation.section(section); render();
             });
             button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -139,7 +153,9 @@ public final class TvShellController {
         scroll = new ScrollView(activity);
         scroll.setTag("tv-content-scroll");
         scroll.setFillViewport(true);
-        scroll.setVerticalScrollBarEnabled(false);
+        // A visible scrollbar hints that off-screen, disabled private-cache actions exist.
+        scroll.setVerticalScrollBarEnabled(BuildConfig.REAL_TRACK_E2E_001);
+        if (BuildConfig.REAL_TRACK_E2E_001) scroll.setScrollbarFadingEnabled(false);
         scroll.setClipToPadding(false);
         scroll.setClipChildren(false);
         scroll.setSmoothScrollingEnabled(false);
@@ -149,9 +165,17 @@ public final class TvShellController {
         page = ui.column();
         scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
         render();
-        if (source instanceof TvAccountSource) ((TvAccountSource) source).onChange(() -> {
-            remember(); render();
-        });
+        if (source instanceof TvAccountSource) ((TvAccountSource) source).onChange(this::accountChanged);
+    }
+
+    /** Rafraîchit les états de la bibliothèque multimédia en conservant les vues qui portent le focus. */
+    private void accountChanged() {
+        if (BuildConfig.MEDIA_UNIVERSAL && tracksAccount != null) {
+            refreshRuntime();
+            return;
+        }
+        remember();
+        render();
     }
 
     /** Returns the single native root for the existing MainActivity content view. */
@@ -333,6 +357,23 @@ public final class TvShellController {
             if (entry.getKey().equals(key)) current = t;
         }
         if (current == null) return;
+        // D-pad DOWN/UP must reveal clipped disabled cache actions. Vertical menu crossing
+        // remains forbidden for this opt-in profile; LEFT is the explicit sidebar route.
+        if (BuildConfig.REAL_TRACK_E2E_001
+                && navigation.current().screen == TvNavigation.Screen.TRACKS
+                && !key.startsWith("nav-")
+                && (direction == TvFocusSearch.Direction.DOWN || direction == TvFocusSearch.Direction.UP)) {
+            List<TvFocusSearch.Target> content = new ArrayList<>();
+            for (TvFocusSearch.Target candidate : geometry)
+                if (!candidate.key.startsWith("nav-")) content.add(candidate);
+            String destination = TvFocusSearch.next(current, content, direction,
+                    "nav-" + navigation.activeSection().name());
+            if (destination != null) requestFocus(destination);
+            else scroll.scrollBy(0, direction == TvFocusSearch.Direction.DOWN
+                    ? Math.max(ui.dp(96), scroll.getHeight() / 2)
+                    : -Math.max(ui.dp(96), scroll.getHeight() / 2));
+            return;
+        }
         String next = TvFocusSearch.next(current, geometry, direction, "nav-" + navigation.activeSection().name());
         if (next != null) {
             if (!key.startsWith("nav-") && next.startsWith("nav-")) navigation.current().focus = key;
@@ -355,7 +396,9 @@ public final class TvShellController {
 
     /** Restores focus after permission settings or the existing DiagnosticsActivity returns. */
     public void resume() {
-        if (source instanceof TvAccountSource) ((TvAccountSource) source).resume();
+        if (BuildConfig.MANUAL_INBOX_004C && source instanceof com.scenevibe.tvcompanionpoc.TvFirst008Source)
+            ((com.scenevibe.tvcompanionpoc.TvFirst008Source) source).resumeLocally();
+        else if (source instanceof TvAccountSource) ((TvAccountSource) source).resume();
         refreshRuntime();
         root.post(() -> restoreFocus(true));
     }
@@ -378,10 +421,19 @@ public final class TvShellController {
         if (source instanceof TvAccountSource) connection.setText(((TvAccountSource) source).accountStage() == TvAccountSource.AccountStage.ASSOCIATED
                 ? (BuildConfig.CLOUD_MULTIMEDIA_SERVICE?"Compte associé · Qualification TEXT + AUDIO":
                     BuildConfig.TVFIRST_TEXT_SONY_QUALIFICATION ? "Compte associé · Qualification TEXT" : "Compte associé · Cache uniquement") : "Compte non confirmé");
-        if (accountStatus != null) accountStatus.setText(cloud);
+        if (accountStatus != null && !cloud.contentEquals(accountStatus.getText())) accountStatus.setText(cloud);
+        if (tracksAccount != null) {
+            boolean associated = ((TvAccountSource)source).accountStage() == TvAccountSource.AccountStage.ASSOCIATED;
+            if (associated && tracksAccount.hasFocus()) requestFocus(defaultFocus);
+            tracksAccount.setVisibility(associated ? View.GONE : View.VISIBLE);
+        }
         if (diagnosticConnection != null) diagnosticConnection.setText(cloud);
         if (diagnosticService != null) diagnosticService.setText(status.service + "\n" + status.permissions);
         if (diagnosticDevice != null) diagnosticDevice.setText(status.device);
+        if (publicLibraryStatus != null) {
+            String current = publicLibraryReader.get();
+            if (!current.contentEquals(publicLibraryStatus.getText())) publicLibraryStatus.setText(current);
+        }
     }
 
     /** Lets Back leave home normally and otherwise restores the previous actual visit. */
@@ -395,10 +447,16 @@ public final class TvShellController {
     /** Rebuilds only presentation Views; no service or durable store is owned or cleared here. */
     private void render() {
         restoring = true;
+        if (manualInboxPage != null && manualInboxPage.getParent() instanceof ViewGroup)
+            ((ViewGroup) manualInboxPage.getParent()).removeView(manualInboxPage);
+        if(studioPrivatePage!=null && studioPrivatePage.getParent() instanceof ViewGroup)((ViewGroup)studioPrivatePage.getParent()).removeView(studioPrivatePage);
         if(developerPage!=null && developerPage.getParent() instanceof ViewGroup)((ViewGroup)developerPage.getParent()).removeView(developerPage);
         if (runtimeControls.getParent() instanceof ViewGroup) ((ViewGroup) runtimeControls.getParent()).removeView(runtimeControls);
+        if (multimediaControls != null && multimediaControls.getParent() instanceof ViewGroup)
+            ((ViewGroup) multimediaControls.getParent()).removeView(multimediaControls);
         page.removeAllViews(); targets.clear();
         accountStatus = null; diagnosticConnection = null; diagnosticService = null; diagnosticDevice = null;
+        publicLibraryStatus = null; tracksAccount = null;
         for (Map.Entry<TvNavigation.Screen, Button> entry : menu.entrySet()) {
             Button button = entry.getValue(); boolean selected = entry.getKey() == navigation.activeSection();
             button.setSelected(selected);
@@ -614,6 +672,72 @@ public final class TvShellController {
 
     /** Shows real absence explicitly and retains withdrawn cards as consultable but not preparable. */
     private void tracks() {
+        if (manualInboxPage != null) {
+            if(BuildConfig.STABILIZATION_005A) {
+                introduction("Mes Tracks", "Tracks issues du catalogue public SceneVibe",
+                        "Choisir une Track pour qu'elle soit lue automatiquement au lancement du film");
+            } else introduction("Mes Tracks", "Bibliothèque SceneVibe", "Choisis une Track pour lancer sa restitution.");
+            styleRuntimeControls(manualInboxPage, new int[]{0}, "manual-inbox-");
+            block(page, manualInboxPage, 14);
+            defaultFocus = "manual-inbox-0";
+            if (studioPrivatePage != null) {
+                block(page, text(BuildConfig.STABILIZATION_005A?"Tracks privées":"Studio privé", 18, true, 650, R.color.scenevibe_foreground), 10);
+                styleRuntimeControls(studioPrivatePage, new int[]{0}, "studio-q2-");
+                block(page, studioPrivatePage, 12);
+            }
+            if (multimediaControls != null && source instanceof TvAccountSource) {
+                TvAccountSource account = (TvAccountSource) source;
+                block(page, text("Bibliothèque privée historique", 18, true, 650, R.color.scenevibe_foreground), 10);
+                if (!BuildConfig.PROTOTYPE_005) {
+                    Button verify = ui.button("Vérifier mon compte privé", false, account::refresh);
+                    target(verify, "manual-private-account");
+                    block(page, verify, 8);
+                }
+                styleRuntimeControls(multimediaControls, new int[]{0});
+                block(page, multimediaControls, 14);
+            }
+            return;
+        }
+        if (BuildConfig.REAL_TRACK_E2E_001 && multimediaControls != null) {
+            // The private cache remains locally readable even without an active Cloud consent.
+            // Only network catalogue/download controls require ASSOCIATED; see CloudMultimediaControls.refresh.
+            if (publicLibraryReader != null) {
+                introduction("Mes Tracks", "Bibliothèque SceneVibe", "Retrouve les Tracks reçues du catalogue et celles de ton compte.");
+                block(page, text("Tracks du catalogue public", 18, true, 650, R.color.scenevibe_foreground), 12);
+                publicLibraryStatus = text(publicLibraryReader.get(), 15, false, 400, R.color.scenevibe_foreground);
+                publicLibraryStatus.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+                publicLibraryStatus.setBackground(ui.focusBackground(R.color.scenevibe_card, R.color.scenevibe_public_action_border, 8, false));
+                target(publicLibraryStatus, "public-library-status");
+                block(page, publicLibraryStatus, 6);
+                block(page, text("Mes Tracks privées", 18, true, 650, R.color.scenevibe_foreground), 16);
+            } else {
+                introduction("Mes Tracks", "Bibliothèque multimédia privée", "Catalogue et cache de cette TV.");
+            }
+            if(studioPrivatePage!=null) {
+                block(page,text("Studio Q2",16,true,650,R.color.scenevibe_foreground),10);
+                styleRuntimeControls(studioPrivatePage,new int[]{0},"studio-q2-");
+                block(page,studioPrivatePage,12);
+                block(page,text("Bibliothèque privée historique",16,true,650,R.color.scenevibe_foreground),10);
+            }
+            if (source instanceof TvAccountSource) {
+                TvAccountSource account = (TvAccountSource) source;
+                if (BuildConfig.MEDIA_UNIVERSAL) {
+                    accountStatus = text(account.accountMessage(), 13, false, 400, R.color.scenevibe_muted_foreground);
+                    block(page, accountStatus, 10);
+                } else paragraph(page, account.accountMessage(), 13, 10);
+                if (BuildConfig.MEDIA_UNIVERSAL || account.accountStage() != TvAccountSource.AccountStage.ASSOCIATED) {
+                    Button back = action(page, R.string.tv_back_home, false, "tracks-account", () -> {
+                        remember(); navigation.section(TvNavigation.Screen.HOME); render();
+                    });
+                    if (BuildConfig.MEDIA_UNIVERSAL) tracksAccount = back;
+                }
+            }
+            paragraph(page, "Choisis une publication privée et confirme son téléchargement. Le cache local reste consultable hors connexion et ne lance aucun commentaire automatiquement.", 13, 8);
+            styleRuntimeControls(multimediaControls, new int[] {0});
+            block(page, multimediaControls, 14);
+            defaultFocus = publicLibraryStatus == null ? "runtime-control-0" : "public-library-status";
+            return;
+        }
         if (accountPanel()) return;
         introduction(s(R.string.tv_tracks), s(R.string.tv_tracks_title), s(R.string.tv_tracks_intro));
         List<TvOffer> offers = source.offers();
@@ -643,7 +767,7 @@ public final class TvShellController {
 
     /** Explain real account state and an explicit human code, with no fixture or automatic TV creation. */
     private boolean accountPanel() {
-        if (!(source instanceof TvAccountSource)) return false;
+        if (BuildConfig.PROTOTYPE_005 || !(source instanceof TvAccountSource)) return false;
         TvAccountSource account = (TvAccountSource) source;
         if (account.accountStage() == TvAccountSource.AccountStage.ASSOCIATED) return false;
         introduction("Compte SceneVibe", account.accountStage() == TvAccountSource.AccountStage.ERROR ? "Vérifier la connexion et le compte" : "Associer ma TV", account.accountMessage());
@@ -931,6 +1055,11 @@ public final class TvShellController {
 
     /** Restyles the existing controls while retaining listeners, labels and permission fallbacks. */
     private void styleRuntimeControls(View view, int[] buttonIndex) {
+        styleRuntimeControls(view,buttonIndex,"runtime-control-");
+    }
+
+    /** Garde les cibles des deux bibliothèques distinctes pendant une découverte. */
+    private void styleRuntimeControls(View view,int[] buttonIndex,String prefix) {
         if (view instanceof TextView) {
             TextView text = (TextView) view;
             ui.typography(text, view instanceof Button ? 14 : 13, false, view instanceof Button ? 600 : 400);
@@ -941,12 +1070,44 @@ public final class TvShellController {
             button.setTextColor(ui.buttonTextColors(false));
             button.setBackgroundTintList(null); button.setStateListAnimator(null);
             button.setBackground(ui.focusBackground(R.color.scenevibe_card, R.color.scenevibe_public_action_border, 8, false));
-            target(button, "runtime-control-" + buttonIndex[0]++);
+            target(button, prefix + buttonIndex[0]++);
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view; group.setClipChildren(false); group.setClipToPadding(false);
-            for (int i = 0; i < group.getChildCount(); i++) styleRuntimeControls(group.getChildAt(i), buttonIndex);
+            for (int i = 0; i < group.getChildCount(); i++) styleRuntimeControls(group.getChildAt(i),buttonIndex,prefix);
         }
+    }
+
+    /** Monte le panneau 004-C dans la navigation TV existante. */
+    public void setManualInboxPage(View view) {
+        manualInboxPage = view;
+        if (navigation.current().screen == TvNavigation.Screen.TRACKS) render();
+    }
+
+    /** Affiche directement les Tracks sur ouverture volontaire. */
+    public void openManualLibrary() {
+        navigation.section(TvNavigation.Screen.TRACKS);
+        render();
+    }
+
+    /** Met les nouvelles lignes à portée du D-pad sans remplacer l'écran. */
+    public void refreshManualInboxTargets() {
+        if (manualInboxPage == null || navigation.current().screen != TvNavigation.Screen.TRACKS) return;
+        targets.keySet().removeIf(key -> key.startsWith("manual-inbox-"));
+        styleRuntimeControls(manualInboxPage, new int[]{0}, "manual-inbox-");
+    }
+
+    /** Ajoute la bibliothèque privée Q2 au parcours existant des Tracks. */
+    public void setStudioPrivatePage(View view) {
+        studioPrivatePage=view;
+        if(navigation.current().screen==TvNavigation.Screen.TRACKS)render();
+    }
+
+    /** Enregistre les cartes reçues sans reconstruire le shell ni quitter le panneau. */
+    public void refreshStudioPrivateTargets() {
+        if(studioPrivatePage==null || navigation.current().screen!=TvNavigation.Screen.TRACKS)return;
+        targets.keySet().removeIf(key->key.startsWith("studio-q2-"));
+        styleRuntimeControls(studioPrivatePage,new int[]{0},"studio-q2-");
     }
 
     /** Attach only normal Activity views; the shared service owns every overlay window. */

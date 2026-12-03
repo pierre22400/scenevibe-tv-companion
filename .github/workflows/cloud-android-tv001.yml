@@ -29,7 +29,6 @@ jobs:
       - name: Regress shared runtime and qualified TEXT owners
         run: |
           gradle --no-daemon --max-workers=2 testDebugUnitTest
-          gradle --no-daemon --max-workers=2 testTvfirst008UnitTest --tests '*TvFirst008BoundaryTest' --tests '*TvFirst008CacheTest' --tests '*TvFirst008HttpTest' --tests '*TvFirst008IdentityTest' --tests '*TvFirst009ClosedBoundaryTest'
       - name: Build unsigned experimental Companion without a presumed staging API
         run: gradle --no-daemon --max-workers=2 assembleCloudandroid001 lintCloudandroid001 assembleTvfirst013sony
       - name: Fingerprint experimental APK

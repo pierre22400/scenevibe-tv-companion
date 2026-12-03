@@ -24,6 +24,7 @@ class PocContractTests(unittest.TestCase):
                 "android.permission.FOREGROUND_SERVICE",
                 "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
                 "android.permission.INTERNET",
+                "android.permission.ACCESS_NETWORK_STATE",
                 # Autostart opt-in (FEAT-005): required for the BootReceiver that listens only
                 # to BOOT_COMPLETED / MY_PACKAGE_REPLACED and arms the overlay in boot-prepare
                 # mode. Never launches UI; the opt-in defaults to off.
@@ -350,6 +351,7 @@ class PocContractTests(unittest.TestCase):
                 "android.permission.FOREGROUND_SERVICE",
                 "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
                 "android.permission.INTERNET",
+                "android.permission.ACCESS_NETWORK_STATE",
                 "android.permission.RECEIVE_BOOT_COMPLETED",
             },
         )

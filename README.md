@@ -1,8 +1,26 @@
+# SceneVibe Companion TV
+
+Le Companion Android TV 005-A-R utilise Java natif et des ressources XML. Le banc qualifié couvre Prime Video, les associations Studio et Viewer, la Bibliothèque, les envois explicites et la restitution TEXT/AUDIO depuis le cache. Le réveil du Companion reprend l’état local.
+
+La [v46 M5](https://github.com/pierre22400/scenevibe-tv-companion/releases/tag/v46-m5) est la référence fonctionnelle recommandée après la recette Sony acceptée par Pierre. La [v44 M5](https://github.com/pierre22400/scenevibe-tv-companion/releases/tag/v44-m5) reste la référence physique antérieure et la [v47 M5](https://github.com/pierre22400/scenevibe-tv-companion/releases/tag/v47-m5-rollback) installe le profil de repli v44. Le registre réunit les liens de téléchargement, la signature M5, le protocole Sony et les limites métrologiques. [Versions et qualification](docs/RELEASES-AND-QUALIFICATION.md)
+
+La compilation de qualification utilise les profils Gradle et les scripts de la branche 005-A. Le workflow M5 de cette branche signe les deux profils et conserve leurs preuves. Pour une installation en place, utiliser le binaire M5 correspondant et conserver les données de l’application. [Banc Android](qualification/prototype005a/README.md)
+
+La future campagne GRAPHICAL POLISH 001 commencera après le polish PC. Le registre GitHub identifie les références de design et les ressources Android conservées. [Consolidation GitHub](docs/GITHUB-HYGIENE-002.md)
+
+[Évolutions reportées](docs/SCENEVIBE-BACKLOG.md)
+
+---
+
+# Branche expérimentale — observation Netflix / Disney+
+
+Voir [le mandat, les limites et les protocoles](docs/multiplatform-ad-observation001.md). La v26 Sony reste archivée et qualifiée ; la v27 observe seulement Netflix/Disney+, sans protection sur ces plateformes.
+
 # SceneVibe TV Companion POC
 
 > **AD-DETECTION 002 experimental branch — v26:** [SceneVibe-only automatic commentary protection](docs/ad-detection002.md), OFF by default. Physical v25 marker evidence is reused; automatic protection on Sony is not yet physically qualified. The v24 archive and PR #32 are preserved.
 
-> **CURRENT BASELINE — Sony-tested v24 (TV-RUNTIME 004), 28 October 2026.** `main` includes [PR #31](https://github.com/pierre22400/scenevibe-tv-companion/pull/31), merged as `6aa1f9a1493964eb8d1c67efdeee7f0f3a071782`. This is a **private experimental Companion**, not a public production release. It retains the previous Cloud 0.8 baseline, the 19-event Columbo track, TEXT/AUDIO replay and phone developer controls. **Prime Video advertising is not automatically detected** and is now the highest-priority outstanding runtime issue.
+> **HISTORICAL BASELINE — Sony-tested v24 (TV-RUNTIME 004), 28 October 2026.** `main` includes [PR #31](https://github.com/pierre22400/scenevibe-tv-companion/pull/31), merged as `6aa1f9a1493964eb8d1c67efdeee7f0f3a071782`. This is a **private experimental Companion**, not a public production release. It retains the previous Cloud 0.8 baseline, the 19-event Columbo track, TEXT/AUDIO replay and phone developer controls. **Prime Video advertising is not automatically detected** and is now the highest-priority outstanding runtime issue.
 
 
 **Purpose:** verify on a physical Android TV / Google TV that SceneVibe can keep
@@ -62,7 +80,7 @@ Diagnostics, Disconnect vs Reset Cloud, stable APK signing, and the build
 variables. `0.8.0-tv-hardening` is physically qualified on Sony BRAVIA. See the observed
 results and remaining limits in [the qualification record](docs/pr-0.8.0-tv-hardening.md).
 
-## Current qualified state — 0.8.0
+## Historique de qualification — 0.8.0
 
 On the Sony BRAVIA, overlay and media permissions were granted; six-digit Cloud
 activation and claim, FinalTrack assignment revision 1, TV fetch and a real Vercel

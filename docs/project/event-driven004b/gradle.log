@@ -1,0 +1,37 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preTvux002Build UP-TO-DATE
+> Task :app:generateTvux002BuildConfig UP-TO-DATE
+> Task :app:javaPreCompileTvux002 UP-TO-DATE
+> Task :app:checkTvux002AarMetadata UP-TO-DATE
+> Task :app:generateTvux002ResValues UP-TO-DATE
+> Task :app:mapTvux002SourceSetPaths UP-TO-DATE
+> Task :app:generateTvux002Resources UP-TO-DATE
+> Task :app:mergeTvux002Resources UP-TO-DATE
+> Task :app:packageTvux002Resources UP-TO-DATE
+> Task :app:parseTvux002LocalResources UP-TO-DATE
+> Task :app:createTvux002CompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksTvux002 UP-TO-DATE
+> Task :app:processTvux002MainManifest UP-TO-DATE
+> Task :app:processTvux002Manifest UP-TO-DATE
+> Task :app:processTvux002ManifestForPackage UP-TO-DATE
+> Task :app:processTvux002Resources UP-TO-DATE
+> Task :app:compileTvux002JavaWithJavac UP-TO-DATE
+> Task :app:bundleTvux002ClassesToRuntimeJar UP-TO-DATE
+> Task :app:bundleTvux002ClassesToCompileJar UP-TO-DATE
+> Task :app:preTvux002UnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileTvux002UnitTest UP-TO-DATE
+> Task :app:compileTvux002UnitTestJavaWithJavac
+> Task :app:mergeTvux002Shaders UP-TO-DATE
+> Task :app:compileTvux002Shaders NO-SOURCE
+> Task :app:generateTvux002Assets UP-TO-DATE
+> Task :app:mergeTvux002Assets UP-TO-DATE
+> Task :app:packageTvux002UnitTestForUnitTest UP-TO-DATE
+> Task :app:generateTvux002UnitTestConfig UP-TO-DATE
+> Task :app:processTvux002JavaRes NO-SOURCE
+> Task :app:processTvux002UnitTestJavaRes UP-TO-DATE
+> Task :app:testTvux002UnitTest
+
+BUILD SUCCESSFUL in 2m 3s
+26 actionable tasks: 2 executed, 24 up-to-date

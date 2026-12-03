@@ -27,6 +27,8 @@ import com.scenevibe.tvcompanionpoc.tvfirst.PassiveMediaReader;
 public final class MediaSessionProbe {
     /** Optional, read-only experiment; it never substitutes the scheduler's listener. */
     interface ControllerObserver {
+        /** Optional diagnostic batch size; it never participates in session selection. */
+        default void onBatch(int activeSessions) {}
         /** Inspect the exact public facts already read by the historical probe. */
         void onController(MediaController controller, Snapshot snapshot, MediaMetadata metadata, PlaybackState state);
         /** Finish this batch, including the scheduler's unchanged selected session. */
@@ -111,7 +113,9 @@ public final class MediaSessionProbe {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean started;
     private ControllerObserver controllerObserver;
+    private ControllerObserver diagnosticObserver;
     private final Predicate<Snapshot> preferred;
+    private final Predicate<Snapshot> pinned;
 
     private final Runnable sampler = new Runnable() {
         @Override
@@ -144,7 +148,14 @@ public final class MediaSessionProbe {
 
     /** Prefer an already-admitted identity while leaving historical session selection unchanged by default. */
     public MediaSessionProbe(Context context,Listener listener,Observer observer,long sampleIntervalMs,Predicate<Snapshot> preferred) {
+        this(context,listener,observer,sampleIntervalMs,preferred,null);
+    }
+
+    /** Garde prioritaire une session explicitement rattachée tant qu'Android la présente. */
+    MediaSessionProbe(Context context,Listener listener,Observer observer,long sampleIntervalMs,
+            Predicate<Snapshot> preferred,Predicate<Snapshot> pinned) {
         this.preferred=preferred;
+        this.pinned=pinned;
         if(sampleIntervalMs<250L || sampleIntervalMs>SAMPLE_INTERVAL_MS)throw new IllegalArgumentException("SAMPLE_INTERVAL_OUT_OF_POLICY");
         if (listener != null && observer != null) throw new IllegalArgumentException("One probe mode only");
         this.sampleIntervalMs=sampleIntervalMs;
@@ -174,6 +185,16 @@ public final class MediaSessionProbe {
         controllerObserver=next;
     }
 
+    /** Keep read-only campaigns separate from the qualified Prime protection observer. */
+    void setDiagnosticObserver(ControllerObserver next){
+        if(diagnosticObserver==next)return;
+        if(diagnosticObserver!=null)multiDiagnostic(diagnosticObserver::close);
+        diagnosticObserver=next;
+    }
+
+    /** A diagnostic failure cannot reach the selected MEDIA listener or Prime gate. */
+    private void multiDiagnostic(Runnable work){try{work.run();}catch(RuntimeException unavailable){Log.w("SceneVibeMultiAd","event=READ_FAILED payloadOmitted=true");}}
+
     /** Contain an experimental observer failure without altering playback, identity or scheduling. */
     private void diagnostic(Runnable work) {
         try{work.run();}catch(RuntimeException ignored){Log.w("SceneVibeAdProbe","event=READ_FAILED payloadOmitted=true");}
@@ -184,6 +205,7 @@ public final class MediaSessionProbe {
         started = false;
         handler.removeCallbacks(sampler);
         setControllerObserver(null);
+        setDiagnosticObserver(null);
         Log.i(TAG, "Passive MediaSession probe stopped");
     }
 
@@ -232,13 +254,15 @@ public final class MediaSessionProbe {
         }
 
         if(BuildConfig.ADSYNC_NONDESTRUCTIVE)probeState("ACTIVE_SESSIONS_AVAILABLE");
+        if(diagnosticObserver!=null)multiDiagnostic(()->diagnosticObserver.onBatch(controllers.size()));
         java.util.ArrayList<Snapshot> candidates=new java.util.ArrayList<>();
         for (int index = 0; index < controllers.size(); index++) {
             try{candidates.add(snapshotController(index,controllers.get(index)));}
             catch(RuntimeException vanished){if(!BuildConfig.ADSYNC_NONDESTRUCTIVE)throw vanished;probeState("SESSION_READ_UNAVAILABLE");}
         }
-        Snapshot primary=select(candidates,preferred,BuildConfig.ADSYNC_NONDESTRUCTIVE?lastSelectedSession:null);
+        Snapshot primary=selectPinned(candidates,preferred,pinned,BuildConfig.ADSYNC_NONDESTRUCTIVE?lastSelectedSession:null);
         if(controllerObserver!=null)diagnostic(()->controllerObserver.onSelection(primary));
+        if(diagnosticObserver!=null)multiDiagnostic(()->diagnosticObserver.onSelection(primary));
         if(BuildConfig.ADSYNC_NONDESTRUCTIVE && primary!=null){
             int compatible=0;for(Snapshot item:candidates)if(preferred!=null && preferred.test(item))compatible++;
             String selection="active="+candidates.size()+" compatible="+compatible+" selected="+(preferred!=null && preferred.test(primary)?"COMPATIBLE":"INCOMPATIBLE")+" playback="+primary.stateName;
@@ -250,6 +274,13 @@ public final class MediaSessionProbe {
         }
         if (listener != null && primary != null) listener.onSnapshot(primary);
         else if(primary==null)unavailable();
+    }
+
+    /** Préserve même une session en pause lorsqu'elle possède déjà la sélection. */
+    static Snapshot selectPinned(java.util.List<Snapshot> candidates,Predicate<Snapshot> preferred,
+            Predicate<Snapshot> pinned,Object previous) {
+        if(pinned!=null)for(Snapshot snapshot:candidates)if(pinned.test(snapshot))return snapshot;
+        return select(candidates,preferred,previous);
     }
 
     /** Keep a compatible active session stable on ties; identity and PLAYING priority remain mandatory. */
@@ -267,6 +298,7 @@ public final class MediaSessionProbe {
     /** Preserve historical absence forwarding without constructing an observation fallback. */
     private void unavailable() {
         if(controllerObserver!=null)diagnostic(()->controllerObserver.onUnavailable());
+        if(diagnosticObserver!=null)multiDiagnostic(()->diagnosticObserver.onUnavailable());
         if (listener != null) listener.onUnavailable();
     }
 
@@ -320,6 +352,7 @@ public final class MediaSessionProbe {
                 subtitle,
                 durationMs,controller.getSessionToken(),capturedAtMs,updatedAtMs);
         if(controllerObserver!=null)diagnostic(()->controllerObserver.onController(controller,snapshot,metadata,state));
+        if(diagnosticObserver!=null)multiDiagnostic(()->diagnosticObserver.onController(controller,snapshot,metadata,state));
         return snapshot;
     }
 

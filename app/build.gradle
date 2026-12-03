@@ -4,16 +4,90 @@ plugins {
 
 /**
  * Keep the historical default build intact. The separate observation variant has no
- * Cloud/LAN transport or signing identity; qualification can also make debug unsigned.
+ * Q2-D adds a separate Studio origin to the historical M5 variant. The observation
+ * variant keeps its existing isolation; it has no Cloud/LAN transport or signing identity; qualification can also make debug unsigned.
  */
 
 def cloudOrigin = providers.environmentVariable("SCENEVIBE_CLOUD_ORIGIN").orElse("").get()
+def publicAcquisition003 = providers.gradleProperty("scenevibePublicAcquisition003").orElse("false").get() == "true"
+def event004Gateway = providers.environmentVariable("SCENEVIBE_EVENT_004_GATEWAY").orElse("").get()
+def manualInbox004c = providers.gradleProperty("scenevibeManualInbox004c").orElse(event004Gateway ? "true" : "false").get() == "true"
+// Le pilote 005 utilise l'alias stable de la Preview pour les deux parcours réseau.
+def prototype005 = providers.gradleProperty("scenevibePrototype005").orElse("false").get() == "true"
+def prototype005Rollback = providers.gradleProperty("scenevibePrototype005Rollback").orElse("false").get() == "true"
+// La v47 restaure le comportement v44 sur la même origine et dans les mêmes caches.
+def stabilization005a = providers.gradleProperty("scenevibeStabilization005a").orElse("false").get() == "true"
+def stabilization005aRollback = providers.gradleProperty("scenevibeStabilization005aRollback").orElse("false").get() == "true"
+if ((stabilization005a || stabilization005aRollback) && (!prototype005 || prototype005Rollback ||
+        stabilization005a && stabilization005aRollback)) {
+    throw new GradleException("SceneVibe 005-A requires exactly one release profile on the consolidated 005 transport")
+}
+def bakedCloudOrigin = prototype005 ? "" : cloudOrigin
+if (manualInbox004c && !event004Gateway) throw new GradleException("SceneVibe 004-C requires the dedicated qualification gateway")
+def eventDriven002Local = providers.gradleProperty("scenevibeEventDriven002Local").orElse("false").get() == "true"
+if (eventDriven002Local && cloudOrigin) {
+    throw new GradleException("Event Driven 002 local fixture requires empty Cloud origins")
+}
 if (cloudOrigin && !(cloudOrigin ==~ /https:\/\/[^\/:?#]+/)) {
     throw new GradleException("SCENEVIBE_CLOUD_ORIGIN must be an exact HTTPS origin on port 443")
 }
 
 def enableLanDev = providers.environmentVariable("SCENEVIBE_ENABLE_LAN_DEV").orElse("false").get()
 def enableLanDevLiteral = enableLanDev.equalsIgnoreCase("true") ? "true" : "false"
+// Candidat isolé uniquement ; aucun profil historique n'active implicitement ce raccord.
+def hostedAutonomous001d = providers.gradleProperty("scenevibeAutonomousHosted001d").orElse("false").get() == "true"
+def publicAutonomous001b = providers.gradleProperty("scenevibePublicAutonomous001b").orElse("false").get() == "true" || hostedAutonomous001d
+def realTrack001 = providers.gradleProperty("scenevibeRealTrack001").orElse("false").get() == "true"
+def companionMute002 = providers.gradleProperty("scenevibeCompanionMute002").orElse("false").get() == "true"
+def publicViewer001 = providers.gradleProperty("scenevibePublicViewer001").orElse("false").get() == "true"
+// Seule la variante Viewer qualifiée peut activer le transport historique.
+def historicalViewer001c = providers.gradleProperty("scenevibeHistoricalViewer001c").orElse("false").get() == "true"
+if (historicalViewer001c && (!publicViewer001 || !cloudOrigin)) {
+    throw new GradleException("Historical Viewer requires the public receiver and the existing historical HTTPS origin")
+}
+def publicViewerOrigin = prototype005 ? event004Gateway : providers.environmentVariable("SCENEVIBE_PUBLIC_VIEWER_ORIGIN").orElse("").get()
+def productConsolidationQ2 = providers.gradleProperty("scenevibeProductConsolidation001q2").orElse("false").get() == "true"
+def qualifiedViewerOrigin = productConsolidationQ2
+        ? "https://scenevibe-product-consolidation001q2-viewe-git-6ef46d-archc-ode.vercel.app"
+        : "https://scenevibe-public-viewer001-qual.vercel.app"
+if (productConsolidationQ2 && (!publicViewer001 || historicalViewer001c || publicViewerOrigin != qualifiedViewerOrigin || cloudOrigin != qualifiedViewerOrigin)) {
+    throw new GradleException("001-Q2 requires both origins to match the isolated Viewer")
+}
+if (publicViewer001 && (!companionMute002 || (!prototype005 && publicViewerOrigin && publicViewerOrigin != qualifiedViewerOrigin))) {
+    throw new GradleException("Public Viewer candidate requires MUTE 002 and its exact qualification origin")
+}
+def studioPrivateQ2 = providers.gradleProperty("scenevibeStudioPrivateQ2").orElse("false").get() == "true"
+def mediaUniversal = providers.gradleProperty("scenevibeMediaUniversal").orElse("false").get() == "true"
+// Candidate v42 is additive to the exact v41 application and permission set.
+def browserPairing024 = providers.gradleProperty("scenevibeBrowserPairing024").orElse("false").get() == "true"
+// The recovery profile is additive to the previously qualified v42 profile.
+def resource001b = providers.gradleProperty("scenevibeCloudResource001b").orElse("false").get() == "true"
+// Le repli est un binaire historique d’indice supérieur, jamais une baisse de version.
+if (prototype005Rollback && (!resource001b || prototype005 || event004Gateway || publicAcquisition003)) {
+    throw new GradleException("The 005 rollback requires only the v43 profile")
+}
+if (resource001b && !browserPairing024) throw new GradleException("Resource qualification requires the v42 profile")
+if (event004Gateway && (!resource001b || !publicAcquisition003 || !prototype005 &&
+        !(event004Gateway ==~ /https:\/\/scenevibe-operator-disposable-[a-z0-9]+-archc-ode\.vercel\.app/))) {
+    throw new GradleException("Event 004 requires the v43 profile, local acquisitions and a dedicated HTTPS preview")
+}
+if (browserPairing024 && !mediaUniversal) throw new GradleException("The v42 candidate requires the v41 media profile")
+if (mediaUniversal && !studioPrivateQ2) {
+    throw new GradleException("The v41 candidate requires the v40 Studio and Viewer origins")
+}
+def studioPrivateOrigin = prototype005 ? event004Gateway : "https://scenevibe-product-consolidation001q2-studi-git-5fd51d-archc-ode.vercel.app"
+if (prototype005 && (!manualInbox004c || !studioPrivateQ2 || !publicViewer001 ||
+        event004Gateway != "https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app")) {
+    throw new GradleException("SceneVibe 005 requires the full Companion profile and stable branch Preview")
+}
+if (studioPrivateQ2 && (!historicalViewer001c || productConsolidationQ2 || !companionMute002 ||
+        cloudOrigin != "https://scenevibe-autonomous001d-qual-preview.vercel.app" ||
+        (!prototype005 && publicViewerOrigin != qualifiedViewerOrigin))) {
+    throw new GradleException("Q2-D extends the exact historical private and public origins")
+}
+if (companionMute002 && (!hostedAutonomous001d || !realTrack001)) {
+    throw new GradleException("MUTE integration requires the retained private and hosted autonomous profiles")
+}
 
 android {
     buildFeatures { buildConfig true }
@@ -28,7 +102,7 @@ android {
         targetSdk 35
         versionCode 12
         versionName "0.8.2-tv-release-hardening"
-        buildConfigField "String", "CLOUD_ORIGIN", "\"${cloudOrigin}\""
+        buildConfigField "String", "CLOUD_ORIGIN", "\"${bakedCloudOrigin}\""
         buildConfigField "boolean", "ENABLE_LAN_DEV", "${enableLanDevLiteral}"
         buildConfigField "boolean", "TVFIRST_OBSERVATION_ONLY", "false"
         buildConfigField "boolean", "TVFIRST_DELIVERY_ONLY", "false"
@@ -40,6 +114,24 @@ android {
         buildConfigField "boolean", "TVUX_CONTROL_PANEL", "false"
         buildConfigField "boolean", "TVUX_DEVELOPER_OVERLAY", "false"
         buildConfigField "boolean", "ADSYNC_NONDESTRUCTIVE", "false"
+        buildConfigField "boolean", "REAL_TRACK_E2E_001", "false"
+        buildConfigField "boolean", "PUBLIC_AUTONOMOUS_001B", "false"
+        buildConfigField "boolean", "COMPANION_MUTE_002", "false"
+        buildConfigField "boolean", "PUBLIC_HISTORICAL_VIEWER_001C", "false"
+        buildConfigField "boolean", "PUBLIC_VIEWER_001", "false"
+        buildConfigField "boolean", "MEDIA_UNIVERSAL", "false"
+        buildConfigField "boolean", "CLOUD_RESOURCE_001B", "${resource001b}"
+        buildConfigField "boolean", "EVENT_DRIVEN_002_LOCAL", "${eventDriven002Local}"
+        buildConfigField "boolean", "PUBLIC_ACQUISITION_003", "${publicAcquisition003}"
+        buildConfigField "String", "EVENT_004_GATEWAY", '"'+event004Gateway+'"'
+        buildConfigField "boolean", "MANUAL_INBOX_004C", "${manualInbox004c}"
+        buildConfigField "boolean", "PROTOTYPE_005", "${prototype005}"
+        buildConfigField "boolean", "STABILIZATION_005A", "${stabilization005a}"
+        buildConfigField "boolean", "PROTOTYPE_005_ROLLBACK", "${prototype005Rollback}"
+        buildConfigField "String", "PUBLIC_VIEWER_ORIGIN", '""'
+        buildConfigField "String", "STUDIO_PRIVATE_ORIGIN", '""'
+        manifestPlaceholders = [scenevibeCompanionMuteEnabled: "false",
+                scenevibeLauncherLaunchMode: manualInbox004c ? "singleTop" : "standard"]
     }
 
     buildTypes {
@@ -63,28 +155,22 @@ android {
             buildConfigField "boolean", "ENABLE_LAN_DEV", "false"
             signingConfig null
         }
-        tvfirst008 {
+        // Software-only composition keeps the historical delivery defaults.
+        tvfirst009 {
             initWith release
-            versionNameSuffix "-tvfirst008-cache-only"
+            versionNameSuffix "-tvfirst009-local-text-software"
             buildConfigField "boolean", "TVFIRST_OBSERVATION_ONLY", "true"
             buildConfigField "boolean", "TVFIRST_DELIVERY_ONLY", "true"
-            buildConfigField "String", "CLOUD_ORIGIN", "\"${cloudOrigin}\""
+            buildConfigField "boolean", "TVFIRST_TEXT_LOCAL_QUALIFICATION", "true"
+            buildConfigField "String", "CLOUD_ORIGIN", '""'
             buildConfigField "boolean", "ENABLE_LAN_DEV", "false"
             signingConfig null
         }
-        // Software-only composition: preserve 008's disabled entry points and permissions.
-        tvfirst009 {
-            initWith tvfirst008
-            versionNameSuffix "-tvfirst009-local-text-software"
-            buildConfigField "boolean", "TVFIRST_TEXT_LOCAL_QUALIFICATION", "true"
-            buildConfigField "String", "CLOUD_ORIGIN", '""'
-            signingConfig null
-        }
-        // Explicit user-started TEXT qualification; 008 and historical profiles stay closed to this entry.
+        // Explicit user-started TEXT qualification with the inherited delivery defaults.
         tvfirst009sony {
-            initWith tvfirst008
+            initWith tvfirst009
             versionNameSuffix "-tvfirst009-text-qualification"
-            buildConfigField "boolean", "TVFIRST_TEXT_LOCAL_QUALIFICATION", "true"
+            buildConfigField "String", "CLOUD_ORIGIN", "\"${bakedCloudOrigin}\""
             buildConfigField "boolean", "TVFIRST_TEXT_SONY_QUALIFICATION", "true"
             signingConfig null
         }
@@ -135,15 +221,25 @@ android {
     // Same Activity/service, with a passive preparation and explicit normal Activity launch.
     buildTypes.create("tvux002") {
         initWith buildTypes.tvux001
-        versionNameSuffix "-ad-detection002"
+        versionNameSuffix resource001b ? "-v43-resource001b" : browserPairing024 ? "-qr-browser-v42" : mediaUniversal ? "-media-universal-v41" : studioPrivateQ2 ? "-studio-private-q2-v40" : historicalViewer001c ? "-public-viewer-001c-v36" : publicViewer001 ? "-public-viewer-e2e001-v34" : companionMute002 ? "-companion-mute-integration002-v32" : hostedAutonomous001d ? "-autonomous-cloud001d-v33" : publicAutonomous001b ? "-public-autonomous001b-v32" : realTrack001 ? "-real-track-e2e001-g11-ux1" : "-multiplatform-ad-observation001b"
+        buildConfigField "boolean", "COMPANION_MUTE_002", companionMute002 ? "true" : "false"
+        buildConfigField "boolean", "PUBLIC_HISTORICAL_VIEWER_001C", historicalViewer001c ? "true" : "false"
+        buildConfigField "boolean", "PUBLIC_VIEWER_001", publicViewer001 ? "true" : "false"
+        buildConfigField "boolean", "MEDIA_UNIVERSAL", mediaUniversal ? "true" : "false"
+        buildConfigField "String", "PUBLIC_VIEWER_ORIGIN", "\"${publicViewerOrigin}\""
+        buildConfigField "String", "STUDIO_PRIVATE_ORIGIN", '"'+ (studioPrivateQ2 ? studioPrivateOrigin : "") +'"'
+        manifestPlaceholders.scenevibeCompanionMuteEnabled = companionMute002 ? "true" : "false"
+        buildConfigField "boolean", "REAL_TRACK_E2E_001", realTrack001 ? "true" : "false"
+        buildConfigField "boolean", "PUBLIC_AUTONOMOUS_001B", publicAutonomous001b ? "true" : "false"
         buildConfigField "boolean", "TVUX_DEVELOPER_OVERLAY", "true"
         buildConfigField "boolean", "ADSYNC_NONDESTRUCTIVE", "true"
     }
+    if (companionMute002) sourceSets.testTvux002.java.srcDir "src/testCompanionMute002/java"
     sourceSets.tvux002 {
         java.srcDir "src/tvfirst008/java"
         java.srcDir "src/tvux001/java"
         res.srcDir "src/tvfirst008/res"
-        manifest.srcFile "src/tvux002/AndroidManifest.xml"
+        manifest.srcFile publicViewer001 ? "src/publicViewer001/AndroidManifest.xml" : "src/tvux002/AndroidManifest.xml"
     }
     sourceSets.tvux001 {
         java.srcDir "src/tvfirst008/java"
@@ -220,7 +316,10 @@ android {
     sourceSets.androidTest.java {
         if (providers.gradleProperty("scenevibeTvUx002NativeQualification").orElse("false").get() == "true") {
             srcDir "src/test/java"
-            setIncludes(["**/AdSyncAndroidTest.java", "**/AdDetectionAndroidTest.java", "**/AdSyncTestFixture.java", "**/DeveloperOverlayAndroidTest.java", "**/LocalControlTestClient.java", "**/RecoveryCacheAndroidTest.java", "**/Native003eFixture.java", "**/CloudBridge003eRestartSeedTest.java", "**/CloudBridge003eRestartReadTest.java"])
+            setIncludes(["**/StudioPrivateQ2HttpsTest.java", "**/AdSyncAndroidTest.java", "**/AdDetectionAndroidTest.java", "**/MultiPlatformObservationAndroidTest.java", "**/AdSyncTestFixture.java", "**/DeveloperOverlayAndroidTest.java", "**/LocalControlTestClient.java", "**/RecoveryCacheAndroidTest.java", "**/Native003eFixture.java", "**/CloudBridge003eRestartSeedTest.java", "**/CloudBridge003eRestartReadTest.java", "**/ManualTrackAndroidTest.java", "**/ManualNativeFixture.java", "**/MediaUniversalAndroidTest.java", "**/PublicAutonomousAndroidTest.java", "**/MultimediaCacheLifecycleAndroidTest.java", "**/PublicNativeFixture.java", "**/PublicRestartSeedTest.java", "**/PublicRestartReadTest.java", "**/PublicHostedAndroidTest.java", "**/HistoricalViewerHttpsAndroidTest.java", "**/HistoricalMediaCoexistenceTest.java", "**/HistoricalM5ContinuityTest.java", "**/HistoricalM5MuteChecks.java", "**/HistoricalM5ShortcutBench.java", "**/CompanionShortcutBench.java", "**/CompanionShortcutConnectionAndroidTest.java", "**/CompanionShortcutOpenChecks.java", "**/CompanionMuteNativeChecks.java", "**/CompanionUpgradeSeedTest.java", "**/CompanionUpgradeReadTest.java"])
+            if (publicAcquisition003) include "**/PublicAcquisitionRestartAndroidTest.java"
+            include "**/Prototype005RollbackAndroidTest.java", "**/Prototype005HostedAndroidTest.java"
+            if (stabilization005a) include "**/Prototype005aAndroidTest.java"
         } else if (providers.gradleProperty("scenevibeTvUxNativeQualification").orElse("false").get() == "true") {
             srcDir "src/test/java"
             setIncludes(["**/AdSyncAndroidTest.java", "**/AdSyncTestFixture.java", "**/TvUxAndroidTest.java"])
@@ -243,7 +342,9 @@ android {
         buildTypes.tvux002 { debuggable true; signingConfig signingConfigs.debug }
         sourceSets.tvux002 {
             java.srcDir "src/tvux002Qualification/java"
-            manifest.srcFile "src/tvux002Qualification/AndroidManifest.xml"
+            def mediaQualification = providers.gradleProperty("scenevibeHistoricalMediaQualification").orElse("false").get() == "true"
+            manifest.srcFile((historicalViewer001c || mediaQualification) ? "src/publicViewer001cQualification/AndroidManifest.xml" :
+                    publicViewer001 ? "src/publicViewer001/AndroidManifest.xml" : "src/tvux002Qualification/AndroidManifest.xml")
         }
     }
     if (providers.gradleProperty("scenevibeTvUxNativeQualification").orElse("false").get() == "true") {
@@ -282,7 +383,31 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("tvux002")) { variant ->
-        variant.outputs.each { output -> output.versionCode.set(26) }
+        variant.outputs.each { output ->
+            output.versionCode.set(realTrack001 ? 31 : 28)
+            if (publicAutonomous001b) output.versionCode.set(32)
+            if (hostedAutonomous001d) output.versionCode.set(33)
+            if (companionMute002) output.versionCode.set(32)
+            if (publicViewer001) output.versionCode.set(34)
+            if (historicalViewer001c) output.versionCode.set(36)
+            if (studioPrivateQ2) output.versionCode.set(resource001b ? 43 : browserPairing024 ? 42 : mediaUniversal ? 41 : 40)
+            if (prototype005Rollback) {
+                output.versionCode.set(45)
+                output.versionName.set("0.8.2-scenevibe-v45-repli-v43")
+            }
+            if (event004Gateway) {
+                output.versionCode.set(44)
+                output.versionName.set("0.8.2-event-driven-local-track-v44-qualification")
+            }
+            if (stabilization005a) {
+                output.versionCode.set(46)
+                output.versionName.set("0.8.2-scenevibe-v46-stabilisation-005a")
+            }
+            if (stabilization005aRollback) {
+                output.versionCode.set(47)
+                output.versionName.set("0.8.2-scenevibe-v47-repli-v44")
+            }
+        }
     }
     onVariants(selector().withBuildType("tvux001")) { variant ->
         variant.outputs.each { output -> output.versionCode.set(19) }
@@ -299,9 +424,6 @@ androidComponents {
     onVariants(selector().withBuildType("studiomultimedia001")) { variant ->
         variant.outputs.each { output -> output.versionCode.set(1) }
     }
-    onVariants(selector().withBuildType("tvfirst008")) { variant ->
-        variant.outputs.each { output -> output.versionCode.set(13) }
-    }
     onVariants(selector().withBuildType("tvfirst009sony")) { variant ->
         variant.outputs.each { output -> output.versionCode.set(14) }
     }
@@ -313,6 +435,7 @@ androidComponents {
 dependencies {
     // Public typed metadata adapter only; no Media3 player or new permission.
     implementation "androidx.media:media:1.7.0"
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
     // Public TV notification extensions on Android 12; no hidden framework extras or permissions.
     tvux001Implementation "androidx.core:core:1.13.1"
     tvux002Implementation "androidx.core:core:1.13.1"

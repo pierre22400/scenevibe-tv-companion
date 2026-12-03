@@ -18,16 +18,21 @@ import java.util.Set;
  * fournit la position au calendrier M5 déjà utilisé par TEXT et AUDIO. Les MP3
  * proviennent uniquement du cache vérifié. Aucun transport vidéo, focus audio,
  * renouvellement réseau ou permis persistant n'est créé par cette composition.
+ * La v41 rattache l'activation à un jeton MEDIA Prime Video pour tous les
+ * propriétaires, sans faire de l'identité éditoriale un permis de restitution.
  */
 final class CloudMultimediaSession {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Context context;
     private final CloudMultimediaAdmission admission;
+    private final MultimediaCacheDirectories.Lease cacheLease;
     private final TvFirst009TextRuntime.Observer observer;
     private final SceneRenderer renderer;
     private final AndroidLocalAudioPort audio;
     private final StudioMultimediaRuntime runtime;
     private final MediaSessionProbe probe;
+    private final PrimeVideoSessionBinding binding=BuildConfig.MEDIA_UNIVERSAL?new PrimeVideoSessionBinding():null;
+    private String mediaHold="SESSION_UNAVAILABLE";
     private AdObservationProbe adObservation;
     private boolean adObservationRequested,adGuardBlocked;
     private final com.scenevibe.tvcompanionpoc.ad.AdProtectionController adProtection=new com.scenevibe.tvcompanionpoc.ad.AdProtectionController();
@@ -48,6 +53,9 @@ final class CloudMultimediaSession {
     private boolean textEnabled,audioEnabled;
     private int nativeAudioStarts;
     private String closureReason="CALENDAR_EXPIRE_OR_REPLACE";
+    private boolean publicMediaEnded;
+    private boolean publicMediaEngaged;
+    private long manualEditGeneration;
 
     /** Compose real application ports only after the owner's separate explicit admission. */
     static CloudMultimediaSession open(Context context,CloudMultimediaAdmission admission,TvFirst009TextRuntime.Observer observer,
@@ -55,12 +63,24 @@ final class CloudMultimediaSession {
         if(!BuildConfig.CLOUD_MULTIMEDIA_SERVICE || Looper.myLooper()!=Looper.getMainLooper()
                 || admission==null || !admission.current() || !Settings.canDrawOverlays(context)
                 || !NotificationAccess.isGranted(context))return null;
-        try{return new CloudMultimediaSession(context,admission,observer,textEnabled,audioEnabled);}catch(RuntimeException refused){return null;}
+        MultimediaCacheDirectories.Lease lease;
+        try {
+            lease=admission.pinCache();
+        } catch(RuntimeException unavailable) {
+            return null;
+        }
+        try {
+            return new CloudMultimediaSession(context,admission,observer,textEnabled,audioEnabled,lease);
+        } catch(RuntimeException refused) {
+            lease.close();
+            return null;
+        }
     }
 
     /** Reuse SceneRenderer and AndroidLocalAudioPort; preparation never starts a second video player. */
     private CloudMultimediaSession(Context context,CloudMultimediaAdmission admission,TvFirst009TextRuntime.Observer observer,
-            boolean textEnabled,boolean audioEnabled) {
+            boolean textEnabled,boolean audioEnabled,MultimediaCacheDirectories.Lease lease) {
+        this.cacheLease=lease;
         this.context=context;this.admission=admission;this.observer=observer;
         this.textEnabled=textEnabled;this.audioEnabled=audioEnabled;
         renderer=new SceneRenderer(context,id->null,()->main.post(()->{
@@ -68,7 +88,7 @@ final class CloudMultimediaSession {
         }));
         audio=new AndroidLocalAudioPort(id->{
             if(!current())throw new java.io.IOException("CURRENT_ADMISSION_REQUIRED");
-            try{preparingResource=id;audioPreparations++;if(!BuildConfig.ADSYNC_NONDESTRUCTIVE)trace("AUDIO_PREPARE_REQUESTED","count="+audioPreparations);return admission.reference.prepared.resource(id);}
+            try{preparingResource=id;audioPreparations++;if(!BuildConfig.ADSYNC_NONDESTRUCTIVE)trace("AUDIO_PREPARE_REQUESTED","count="+audioPreparations);return admission.resource(id);}
             catch(Exception refused){throw new java.io.IOException("VERIFIED_RESOURCE_UNAVAILABLE");}
         },this::startAudible,BuildConfig.ADSYNC_NONDESTRUCTIVE?this::nativeAudio:null);
         runtime=new StudioMultimediaRuntime(new SceneRuntimeController.SceneSink() {
@@ -76,7 +96,7 @@ final class CloudMultimediaSession {
             @Override public boolean preflight(OverlayManifest.Scene scene){boolean allowed=effectsAllowed() && renderer.preflight(scene);
                 trace(allowed?"TEXT_EVENT_ELIGIBLE":"TEXT_RENDER_REFUSED",allowed?"":"guard="+effectRefusal());return allowed;}
             /** Request the original TEXT window through the physically qualified renderer. */
-            @Override public void show(OverlayManifest.Scene scene){admission.reference.whileCurrent(SystemClock.elapsedRealtime(),()->{
+            @Override public void show(OverlayManifest.Scene scene){admission.whileCurrent(SystemClock.elapsedRealtime(),()->{
                 if(effectsAllowed()){publish("TEXT_RENDER_REQUESTED");
                     try{renderer.render(scene);}catch(RuntimeException refused){trace("TEXT_RENDER_FAILED",refused instanceof SecurityException?"guard=ANDROID_WINDOW_PERMISSION":"guard=ANDROID_WINDOW_OR_VIEW");throw refused;}
                     pendingScene=scene.id;
@@ -99,7 +119,8 @@ final class CloudMultimediaSession {
             @Override public void onSnapshot(MediaSessionProbe.Snapshot snapshot){observe(snapshot);}
             /** A disappearing session cannot leave either type of comment active. */
             @Override public void onUnavailable(){unavailable("SESSION_UNAVAILABLE");}
-        },null,250L,BuildConfig.TVUX_CONTROL_PANEL?snapshot->MediaIdentityMatcher.matches(admission.identity,snapshot):null);
+        },null,250L,binding!=null?admission::acceptsPlatform:BuildConfig.TVUX_CONTROL_PANEL?admission::matches:null,
+                binding==null?null:binding::bound);
         try{probe.start();main.postDelayed(watchdog,250);}
         catch(RuntimeException refused){close();throw refused;}
     }
@@ -115,6 +136,7 @@ final class CloudMultimediaSession {
 
     /** Independently enable experimental protection, initially closed until an actual current read. */
     void setAdProtectionEnabled(boolean enabled){if(!active || !BuildConfig.ADSYNC_NONDESTRUCTIVE)return;
+        if(enabled && !qualifiedProtectionTarget())throw new IllegalStateException("PROTECTION_PLATFORM_UNQUALIFIED");
         adProtection.setEnabled(enabled);updateAdReader();
         // The fence is closed immediately, but query synchronously before
         // tearing down an already-playing normal cue. The same main Looper
@@ -126,9 +148,10 @@ final class CloudMultimediaSession {
     private void updateAdReader(){
         if(adObservationRequested || adProtection.status().enabled){
             if(adObservation==null){adObservation=new AdObservationProbe(admission.identity.targetPackage,
-                    snapshot->MediaIdentityMatcher.matches(admission.identity,snapshot),adObservationRequested);probe.setControllerObserver(adObservation);}
+                    binding==null?admission::matches:snapshot->admission.acceptsPlatform(snapshot) && binding.bound(snapshot),
+                    adObservationRequested);probe.setControllerObserver(adObservation);}
             adObservation.setDiagnosticsEnabled(adObservationRequested);
-            adObservation.setProtectionSink(adProtection.status().enabled?new AdObservationProbe.ProtectionSink(){
+            adObservation.setProtectionSink(adProtection.status().enabled && qualifiedProtectionTarget()?new AdObservationProbe.ProtectionSink(){
                 /** Close the local effect fence on this main-thread metadata callback. */
                 @Override public void positive(Object session,long now){applyAdProtection(adProtection.positive(session,now));}
                 /** Requalify the film using already-read public scalars, never an annotation. */
@@ -152,7 +175,7 @@ final class CloudMultimediaSession {
 
     /** Expose protection state and explicit OFF escape without persisting a permit or preference. */
     org.json.JSONObject adProtectionStatus(){var d=adProtection.status();org.json.JSONObject out=new org.json.JSONObject();
-        try{out.put("enabled",d.enabled).put("state",d.state.name()).put("allow",d.allow).put("reason",d.reason)
+        try{out.put("enabled",d.enabled).put("available",qualifiedProtectionTarget()).put("state",d.state.name()).put("allow",d.allow).put("reason",d.reason)
                 .put("adStarts",d.adStarts).put("adEnds",d.adEnds);}catch(Exception ignored){/* Closed constants only. */}return out;}
 
     /** Correlate an owner's visible ad/content observation without treating it as an automatic signal. */
@@ -163,21 +186,43 @@ final class CloudMultimediaSession {
         org.json.JSONObject status=new org.json.JSONObject();try{status.put("enabled",false).put("candidate","UNCERTAIN")
                 .put("mode","OBSERVATION_ONLY_NO_COMMENT_GATE").put("reason","EXPERIMENT_DISABLED");}catch(Exception ignored){/* Closed constants only. */}return status;}
 
+    /** Keep the already-qualified Prime path; other publishers cannot acquire advertising authority. */
+    private boolean qualifiedProtectionTarget(){return com.scenevibe.tvcompanionpoc.ad.AdProtectionPlatformScope.permits(
+            admission.identity.targetPackage,BuildConfig.DEBUG && BuildConfig.CLOUD_ORIGIN.isEmpty());}
+    /** Share the same public sampler with a diagnostic-only observer, never a second player or clock. */
+    void setDiagnosticObserver(MediaSessionProbe.ControllerObserver diagnostic){probe.setDiagnosticObserver(diagnostic);}
+    /** Report the existing track match honestly; a mismatch does not prevent read-only investigation. */
+    com.scenevibe.tvcompanionpoc.ad.MultiPlatformObservationLog.Compatibility diagnosticCompatibility(MediaSessionProbe.Snapshot snapshot){
+        return admission.matches(snapshot)?com.scenevibe.tvcompanionpoc.ad.MultiPlatformObservationLog.Compatibility.MATCH:
+                com.scenevibe.tvcompanionpoc.ad.MultiPlatformObservationLog.Compatibility.MISMATCH;
+    }
+
     /** Recheck the interruption gate at every delayed native effect, without retiring the admission itself. */
     private boolean effectsAllowed(){
         long now=SystemClock.elapsedRealtime();boolean fresh=lastAdSample!=null && now>=lastAdSample.capturedMs && now-lastAdSample.capturedMs<=2500;
         return current() && adProtection.status().allow && (BuildConfig.ADSYNC_NONDESTRUCTIVE?fresh && adSync.status().allow:(!adSync.enabled() || adSync.status().allow));
     }
 
-    /** Apply the historical native matcher and its established content-time policy without retiming events. */
+    /** Applique la politique du candidat à la capture, puis le même calendrier sans retimer les événements. */
     private void observe(MediaSessionProbe.Snapshot snapshot) {
         if(!active)return;
         if(!admission.current()){retireInvalidAuthority();return;}
         if(BuildConfig.ADSYNC_NONDESTRUCTIVE && holdForPermissions())return;
         if(!current()){retireInvalidAuthority();return;}
         lastCapture=SystemClock.elapsedRealtime();
+        if(binding!=null && !admitCapture(snapshot))return;
+        if(binding==null && admission.publicCommand()!=null && snapshot!=null){
+            publicMediaEnded=snapshot.state==PlaybackState.STATE_STOPPED;
+            if(admission.matches(snapshot)){
+                if(publicMediaEnded)publicMediaEngaged=false;
+                else if(snapshot.state==PlaybackState.STATE_PLAYING || snapshot.state==PlaybackState.STATE_PAUSED
+                        || snapshot.state==PlaybackState.STATE_BUFFERING)publicMediaEngaged=true;
+            }
+        }
+        if(binding==null && admission.requiresNativeMediaId() && snapshot!=null && !admission.matches(snapshot)){unavailable("MEDIA_IDENTITY_BLOCKED");return;}
         if(!adProtection.status().allow){applyAdProtection(adProtection.status());return;}
-        MediaObservation selected=VideoMediaObservationAdapter.observe(admission.identity,snapshot);
+        MediaObservation selected=binding==null?VideoMediaObservationAdapter.observe(admission.identity,snapshot):
+                VideoMediaObservationAdapter.fromSelectedSession(snapshot);
         boolean usable=snapshot!=null && selected!=null && selected.eligible() && snapshot.positionMs>=0
                 && snapshot.updateAgeMs>=0 && Float.isFinite(snapshot.speed)
                 && (snapshot.state==PlaybackState.STATE_PLAYING || snapshot.state==PlaybackState.STATE_PAUSED)
@@ -186,12 +231,12 @@ final class CloudMultimediaSession {
         if(adSync.enabled() || BuildConfig.TVUX_DEVELOPER_OVERLAY) {
             lastAdSample=snapshot==null?null:new AdSyncController.Sample(snapshot.sessionKey,usable,
                     snapshot.state==PlaybackState.STATE_PLAYING,snapshot.positionMs,selectedPosition,
-                    snapshot.updatedAtMs,snapshot.capturedAtMs,snapshot.speed,snapshot.durationMs,
+                    snapshot.updatedAtMs,snapshot.capturedAtMs,snapshot.speed,binding==null?snapshot.durationMs:-1,
                     selected!=null && selected.eligible());
         }
         if(adSync.enabled() || BuildConfig.ADSYNC_NONDESTRUCTIVE) {
             AdSyncController.Decision decision=adSync.observe(lastAdSample,SystemClock.elapsedRealtime());logAdSync(decision);
-            if(!decision.allow){suspendRuntime(decision.reason.name());position=-1;publish(BuildConfig.ADSYNC_NONDESTRUCTIVE?decision.reason.name():"ADSYNC_"+decision.state.name());auditCalendar();return;}
+            if(!decision.allow){suspendRuntime(decision.reason.name());position=-1;mediaHold=decision.reason.name();publish(BuildConfig.ADSYNC_NONDESTRUCTIVE?decision.reason.name():"ADSYNC_"+decision.state.name());auditCalendar();return;}
             selectedPosition=decision.contentMs;
         }
         if(!usable){unavailable(selected!=null && !selected.eligible()?"MEDIA_IDENTITY_BLOCKED":"MEDIA_CLOCK_UNUSABLE");return;}
@@ -201,6 +246,27 @@ final class CloudMultimediaSession {
             else runtime.observe(admission.activation,new MediaObservation(true,position,snapshot.state==PlaybackState.STATE_PLAYING));
             auditAudio();publish(snapshot.state==PlaybackState.STATE_PLAYING?"MEDIA_PLAYING":"MEDIA_PAUSED");auditCalendar();}
         catch(RuntimeException refused){close();publish("RUNTIME_FAILED");}
+    }
+
+    /** Distingue l'absence, l'horloge et la perte définitive du jeton choisi. */
+    private boolean admitCapture(MediaSessionProbe.Snapshot snapshot) {
+        PrimeVideoSessionBinding.State state=binding.observe(admission.identity.targetPackage,snapshot,SystemClock.elapsedRealtime());
+        if(state==PrimeVideoSessionBinding.State.READY){
+            if(admission.publicCommand()!=null)publicMediaEngaged=true;
+            return true;
+        }
+        if(state==PrimeVideoSessionBinding.State.STOPPED && admission.publicCommand()!=null){
+            publicMediaEnded=true;
+            publicMediaEngaged=false;
+        }
+        unavailable(switch(state) {
+            case BUFFERING -> "MEDIA_BUFFERING";
+            case CLOCK_UNAVAILABLE -> "MEDIA_CLOCK_UNUSABLE";
+            case STOPPED -> "MEDIA_STOPPED";
+            case RESELECT_REQUIRED -> "MEDIA_RESELECT_REQUIRED";
+            default -> "SESSION_UNAVAILABLE";
+        });
+        return false;
     }
 
     /** Log finite temporal facts only; no metadata, session token, credential or alleged ad classification. */
@@ -243,6 +309,64 @@ final class CloudMultimediaSession {
         }
         logAdSync(adSync.status());return result;
     }
+    /** Capture a detached candidate over this exact admission and the one current MEDIA session. */
+    CompanionControlPanel.ManualEdit beginManualEdit(boolean resume){
+        if(!BuildConfig.COMPANION_MUTE_002 || !current())return null;
+        probe.captureNow();
+        if(!manualMediaReady())return null;
+        final Object session=lastAdSample.session;
+        final long generation=++manualEditGeneration;
+        final long initial=adSync.trackPosition();
+        final long horizon=admission.identity.mediaIdentity.durationMs;
+        if(initial<0 || horizon<=0 || initial>horizon)return null;
+        return new CompanionControlPanel.ManualEdit(){
+            private long candidate=initial;
+            private boolean finished;
+            /** Explain only SceneVibe's candidate and the explicitly selected local playback policy. */
+            @Override public String label(){return resume?"Reprise des commentaires après validation":"Les commentaires resteront en pause";}
+            /** Read the real current Track projection without advancing an independent clock. */
+            @Override public String currentLabel(){return formatTrackTime(adSync.trackPosition());}
+            /** Render only the bounded, uncommitted candidate. */
+            @Override public String candidateLabel(){return formatTrackTime(candidate);}
+            /** Retain the command chosen before remote editing. */
+            @Override public boolean resumeOnCommit(){return resume;}
+            /** Saturate arithmetic and stay inside the admitted work's verified horizon. */
+            @Override public void adjust(long deltaMs){
+                if(finished)return;
+                if(deltaMs>0)candidate=deltaMs>horizon-candidate?horizon:candidate+deltaMs;
+                else candidate=deltaMs < -candidate?0:candidate+deltaMs;
+            }
+            /** Recheck the exact owner and MEDIA facts before atomically changing the shared projection. */
+            @Override public boolean commit(){
+                if(finished || generation!=manualEditGeneration || !current())return false;
+                probe.captureNow();
+                if(!manualMediaReady() || !session.equals(lastAdSample.session))return false;
+                long previous=adSync.trackPosition();
+                AdSyncController.Calibration result=adSync.recalibrateTrack(candidate,SystemClock.elapsedRealtime(),resume);
+                if(result!=AdSyncController.Calibration.APPLIED){trace("MANUAL_RECALIBRATION_REFUSED","reason="+result);return false;}
+                finished=true;suspendRuntime("MANUAL_RECALIBRATION");
+                if(candidate<previous)runtime.confirmSeek();else runtime.policyChanged();
+                position=candidate;logAdSync(adSync.status());publish("MANUAL_RECALIBRATION_APPLIED");return true;
+            }
+            /** Cancel the candidate without seeking, pausing, resuming or changing any preference. */
+            @Override public void cancel(){finished=true;}
+        };
+    }
+
+    /** Preserve identity, freshness, advertising and existing Android permission fences during manual edits. */
+    private boolean manualMediaReady(){
+        long now=SystemClock.elapsedRealtime();
+        return current() && adProtection.status().allow && lastAdSample!=null && lastAdSample.valid()
+                && lastAdSample.identityCompatible && now>=lastAdSample.capturedMs && now-lastAdSample.capturedMs<=2500;
+    }
+
+    /** Use unambiguous PRODUCT UX 002 timecodes, including the hour above 59:59. */
+    static String formatTrackTime(long millis){
+        if(millis<0)return "--:--";
+        long seconds=millis/1000;
+        return seconds<3600?String.format(java.util.Locale.ROOT,"%02d:%02d",seconds/60,seconds%60):
+                String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60);
+    }
     /** Expose only the bounded controller state for the existing Settings screen. */
     String adSyncStatus(){AdSyncController.Decision d=adSync.status();
         if(BuildConfig.ADSYNC_NONDESTRUCTIVE){
@@ -259,6 +383,13 @@ final class CloudMultimediaSession {
     /** A prepared Developer window waits for the already-admitted track to be PLAYING, even if its comments are held. */
     boolean developerMediaReady(long after) {
         return current() && developerMediaReady(lastAdSample,SystemClock.elapsedRealtime(),after);
+    }
+
+    /** Reuse current admission and fresh passive MEDIA facts before a shortcut can expose Track controls. */
+    boolean shortcutReady(){
+        if(!current())return false;
+        probe.captureNow();
+        return manualMediaReady();
     }
     /** Qualify only a compatible current PLAYING capture obtained after this explicit handoff. */
     static boolean developerMediaReady(AdSyncController.Sample sample,long now,long after) {
@@ -294,6 +425,7 @@ final class CloudMultimediaSession {
 
     /** Loss of media eligibility stops both renderers without preserving an audible stale window. */
     private void unavailable(String code){if(active){position=-1;
+        if(binding!=null && !("MEDIA_RESELECT_REQUIRED".equals(mediaHold) || "MEDIA_STOPPED".equals(mediaHold)))mediaHold=code;
         if(BuildConfig.ADSYNC_NONDESTRUCTIVE && holdForPermissions())return;
         if(adSync.enabled() || BuildConfig.ADSYNC_NONDESTRUCTIVE){adSync.unavailable();lastAdSample=null;suspendRuntime(code);logAdSync(adSync.status());}
         else {if(BuildConfig.TVUX_DEVELOPER_OVERLAY)lastAdSample=null;runtime.unavailable();}publish(BuildConfig.ADSYNC_NONDESTRUCTIVE && ("CAPTURE_TIMEOUT".equals(code) || "SESSION_UNAVAILABLE".equals(code))?"MEDIA_UNAVAILABLE":code);}}
@@ -302,7 +434,7 @@ final class CloudMultimediaSession {
     private void publish(String code){if(observer!=null)observer.changed(code,position,active);}
 
     /** Identify the exact closed authority boundary without erasing any cached file or logging identities. */
-    private void retireInvalidAuthority(){String reason=BuildConfig.ADSYNC_NONDESTRUCTIVE?admission.reference.invalidReason(SystemClock.elapsedRealtime()):"";
+    private void retireInvalidAuthority(){String reason=BuildConfig.ADSYNC_NONDESTRUCTIVE?admission.invalidReason(SystemClock.elapsedRealtime()):"";
         if(reason.isEmpty())reason=!Settings.canDrawOverlays(context)?"OVERLAY_PERMISSION_REQUIRED":!NotificationAccess.isGranted(context)?"MEDIA_PERMISSION_REQUIRED":"CACHE_OR_CONSENT_INVALID";
         close();publish(BuildConfig.ADSYNC_NONDESTRUCTIVE?reason:"CACHE_OR_CONSENT_INVALID");}
 
@@ -320,6 +452,8 @@ final class CloudMultimediaSession {
     com.scenevibe.tvcompanionpoc.calendar.MediaCalendarScheduler.Diagnostics calendarDiagnostics(){return runtime.diagnostics();}
     /** Distinguish explicit user suspension from MEDIA uncertainty or a changed AD-SYNC preference. */
     boolean manuallySuspended(){return adSync.manuallySuspended();}
+    /** Expose the actual Track projection to bounded diagnostics, including an explicitly paused recalage. */
+    long trackPosition(){return current()?adSync.trackPosition():-1;}
     /** Optional recovery for a lower NEW session; ordinary confirmed same-session rewinds need no user action. */
     String confirmReplay(){
         if(!active || !current())return "Relecture refusée : admission ou permissions indisponibles ; cache conservé.";
@@ -331,11 +465,11 @@ final class CloudMultimediaSession {
     }
     /** Observe the admitted audio event by ordinal, without exposing its resource identifier. */
     com.scenevibe.tvcompanionpoc.calendar.MediaCalendarScheduler.AudioDiagnostics audioDiagnostics(int ordinal){
-        int index=0;for(String id:admission.reference.prepared.track.audio.keySet())if(++index==ordinal)return runtime.audioDiagnostics(id);return null;
+        int index=0;for(String id:admission.track().audio.keySet())if(++index==ordinal)return runtime.audioDiagnostics(id);return null;
     }
 
     /** Start only if the audible effect actually ran under the current receipt/permission/MEDIA fence. */
-    private boolean startAudible(Runnable effect){boolean[] ran={false};admission.reference.whileCurrent(SystemClock.elapsedRealtime(),()->{
+    private boolean startAudible(Runnable effect){boolean[] ran={false};admission.whileCurrent(SystemClock.elapsedRealtime(),()->{
         if(effectsAllowed()){effect.run();ran[0]=true;}});return ran[0];}
 
     /** Correlate native acknowledgements by attempt; repeated resources are real new playbacks, never deduplicated diagnostics. */
@@ -361,6 +495,24 @@ final class CloudMultimediaSession {
     /** Let the existing service retire itself when its admitted lifetime ends. */
     boolean isActive(){return active;}
 
+    /** Distingue un jeton définitivement retiré d'une pause, d'une publicité ou d'une horloge incertaine. */
+    boolean awaitingTrackReselection() {
+        return binding != null && ManualTrackActivation005a.retiredMedia(mediaHold);
+    }
+    /** Distingue une session publique des restitutions privées préservées. */
+    String publicCommand(){return admission.publicCommand();}
+
+    /** Fournit le titre du paquet en session, indépendamment du chargement de la bibliothèque. */
+    String trackTitle(){return admission.track().title();}
+
+    /** Les commandes du panneau modifient le profil de cette session publique. */
+    PublicViewerPreferences viewerPreferences(){return admission.viewerPreferences();}
+    /** Seul un STOP publié par MEDIA termine automatiquement l'épinglage, jamais une pause ou perte réseau. */
+    boolean publicMediaEnded(){return publicMediaEnded;}
+
+    /** Une Track préparée peut céder avant lecture ; une pause et une disparition temporaire restent épinglées. */
+    boolean publicMayYield(){return admission.publicCommand()!=null && !publicMediaEngaged;}
+
     /** A missing OS permission blocks every effect, retaining only the still-current admission and cache. */
     private boolean holdForPermissions(){
         String code=!Settings.canDrawOverlays(context)?"OVERLAY_PERMISSION_REQUIRED":!NotificationAccess.isGranted(context)?"MEDIA_PERMISSION_REQUIRED":null;
@@ -371,7 +523,7 @@ final class CloudMultimediaSession {
     /** Explain the first closed native boundary without private metadata or a fallback permission. */
     private String effectRefusal(){
         if(!active)return "SERVICE_STOPPED";
-        String invalid=admission.reference.invalidReason(SystemClock.elapsedRealtime());if(!invalid.isEmpty())return invalid;
+        String invalid=admission.invalidReason(SystemClock.elapsedRealtime());if(!invalid.isEmpty())return invalid;
         if(!Settings.canDrawOverlays(context))return "OVERLAY_PERMISSION_REQUIRED";
         if(!NotificationAccess.isGranted(context))return "MEDIA_PERMISSION_REQUIRED";
         if(!adProtection.status().allow)return "AD_"+adProtection.status().state+"_"+adProtection.status().reason;
@@ -406,8 +558,11 @@ final class CloudMultimediaSession {
     /** Truthful runtime state for the restored track, panel and phone, independent of service existence. */
     String availability(){
         if(!active)return "Service arrêté";
-        if(adSync.manuallySuspended())return "Commentaires en pause volontaire · préférences TEXT/AUDIO conservées";
+        if(adSync.manuallySuspended())return (binding==null?"":"« "+trackTitle()+" » · ")
+                +"Commentaires en pause volontaire · préférences TEXT/AUDIO conservées";
         String refused=effectRefusal();
+        if(binding!=null)return "« "+trackTitle()+" » · "+universalStatus(refused)
+                +(position>=0?" · préférences TEXT "+(textEnabled?"ON":"OFF")+" / AUDIO "+(audioEnabled?"ON":"OFF"):"");
         if(!"RENDERER_PREFLIGHT".equals(refused))return "En attente du film · "+refused;
         if(lastAdSample!=null && !lastAdSample.playing)return "Film en pause · calendrier conservé";
         var d=runtime.diagnostics();
@@ -415,6 +570,27 @@ final class CloudMultimediaSession {
                 +" · "+d.future+" événements futurs · prochain "+(d.nextStartMs<0?"aucun":AdSyncController.formatTime(d.nextStartMs))
                 +" · demandes TEXT "+d.textDue+" · TEXT attachés (distincts) "+shown.size()+" · lectures MP3 démarrées "+nativeAudioStarts
                 +("NEW_SESSION_REPLAY_UNCERTAIN".equals(d.replay)?" · nouvelle session en recul : relecture facultative dans les options téléphone":"");
+    }
+
+    /** Donne priorité à l'état réel du média. Les interrupteurs restent des préférences. */
+    private String universalStatus(String refusal) {
+        if("OVERLAY_PERMISSION_REQUIRED".equals(refusal) || "MEDIA_PERMISSION_REQUIRED".equals(refusal))
+            return "Autorisation Android indisponible";
+        if(position>=0 && "RENDERER_PREFLIGHT".equals(refusal)){
+            if(lastAdSample!=null && !lastAdSample.playing)return "Lecture en pause · commentaires gelés";
+            return textEnabled || audioEnabled?"Restitution synchronisée · en attente des repères du calendrier si nécessaire":
+                    "Lecture suivie · commentaires désactivés";
+        }
+        return switch(mediaHold) {
+            case "MEDIA_RESELECT_REQUIRED" -> BuildConfig.STABILIZATION_005A
+                    ? "Track à réactiver · choisis à nouveau la Track"
+                    : "Session Prime Video changée · arrête les commentaires puis choisis à nouveau la Track";
+            case "MEDIA_STOPPED" -> "Lecture arrêtée · choisis à nouveau la Track pour reprendre";
+            case "MEDIA_BUFFERING" -> "Chargement Prime Video · commentaires suspendus";
+            case "MEDIA_CLOCK_UNUSABLE","MEDIA_CLOCK_INVALID","OBSERVATION_STALE" -> "Session Prime Video détectée · horloge indisponible";
+            case "SESSION_UNAVAILABLE","CAPTURE_TIMEOUT" -> "Track sélectionnée · attente d’une session Prime Video";
+            default -> "Restitution suspendue · "+refusal;
+        };
     }
 
     /** Stable client vocabulary separates actual manual pause, waiting MEDIA and disabled channels. */
@@ -426,6 +602,11 @@ final class CloudMultimediaSession {
     /** Invalidate callbacks before releasing the same probe, regie, native player and windows. */
     void close(){
         if(!active)return;active=false;main.removeCallbacks(watchdog);
-        probe.stop();runtime.close();audio.release();renderer.dismissNow();publish("STOPPED");
+        try {
+            probe.stop();runtime.close();
+        } finally {
+            try { audio.release(); } finally { cacheLease.close(); }
+        }
+        renderer.dismissNow();publish("STOPPED");
     }
 }
