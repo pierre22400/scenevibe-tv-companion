@@ -1,0 +1,29 @@
+{
+  "repository": "pierre22400/scenevibe-tv-companion",
+  "approval": "e4819b7c35ce63e00033aad5bbe9f08e5239daf5",
+  "run": "47051495242",
+  "checked_at": "2026-12-03T06:37:57.934101+00:00",
+  "push_success": true,
+  "archives_intact": true,
+  "retained_intact": true,
+  "branches": [
+    {
+      "branch": "docs/adb-local-002-audio-physical-qualification",
+      "sha": "df9a56a78ab57dd536ebe4eb6186a60ed668b435",
+      "tag": "archive/hygiene002/docs/adb-local-002-audio-physical-qualification",
+      "category": "C",
+      "before": "df9a56a78ab57dd536ebe4eb6186a60ed668b435",
+      "after": null,
+      "status": "supprimée"
+    },
+    {
+      "branch": "docs/scenevibe-v19-sony-qualified-20261105",
+      "sha": "49b0183b3c14d46fae2fdcb880a23f0435f12f46",
+      "tag": "archive/hygiene002/docs/scenevibe-v19-sony-qualified-20261105",
+      "category": "C",
+      "before": "49b0183b3c14d46fae2fdcb880a23f0435f12f46",
+      "after": null,
+      "status": "supprimée"
+    }
+  ]
+}

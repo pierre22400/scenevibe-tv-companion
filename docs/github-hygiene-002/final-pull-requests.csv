@@ -1,5 +1,4 @@
 "pr","branche_source","sha","cible","état","motif"
-"46","work/scenevibe-autonomous-cloud-tv-001d","35ec1482f897bd85ba193fc55ebf012752b07df5","work/scenevibe-parcours-autonome-tv-001b","conservée ouverte","Dossier v33 archivé. Le traitement Android est suspendu avec l’intégration."
 "44","kiro/scenevibe-multiplatform-product-ux-002","07fda5229611d412e849cc82ca8cd8594d16955f","work/scenevibe-source-freeze-019","conservée ouverte","Chantier UX Android et commits propres."
 "39","work/scenevibe-timebase-resync-003","dda79b4ff55dfba2da04faabd19fe6bf6140c0cf","work/scenevibe-timebase-resync-002","conservée ouverte","Expérimentation ou diagnostic indépendant avec commits propres."
 "38","work/scenevibe-timebase-resync-002","fe3a797197ed4bc36459f1cb4e7fc8627bf88dc4","work/scenevibe-multiplatform-ad-observation-001b","conservée ouverte","Expérimentation ou diagnostic indépendant avec commits propres."
@@ -14,4 +13,5 @@
 "18","work/scenevibe-e5-native-l0-l1-035","47f675dbd05218fb1caca2b090fd81c822e513e0","main","conservée ouverte","Chaîne E5 indépendante, états et preuves propres à préserver."
 "17","experiment/scenevibe-audio-video-spike-002","9a19be19326de449ea1aae61bfd6d9519125fbf7","experiment/scenevibe-media-interlude-poc-001","conservée ouverte","Expérimentation ou diagnostic indépendant avec commits propres."
 "16","work/scenevibe-os-m6-banner-wall-architecture-001","60d3e25c604cd1a0ad0c62f00d97b13c284ed103","main","conservée ouverte","Campagne Banner autonome avec recette Sony spécifique."
-"56","work/scenevibe-github-hygiene-002","660523a07d463aa22db6dcf66a23384e509f233d","main","en brouillon","Contrôle de variante historique TV-FIRST 008 en échec sur un service actif."
+"46","work/scenevibe-autonomous-cloud-tv-001d","35ec1482f897bd85ba193fc55ebf012752b07df5","work/scenevibe-parcours-autonome-tv-001b","fermée après archivage","Dossier v33 remplacé par le socle qualifié et conservé au SHA exact sous archive/hygiene002/closure/android-pr46."
+"56","work/scenevibe-github-hygiene-002","470535b29ad498bcbe40b9cd46be9ef3b9a8c74d","main","fusionnée","Fusion à deux parents sur 4121259eee7fcb1f78f4164801c960ee306858db."
