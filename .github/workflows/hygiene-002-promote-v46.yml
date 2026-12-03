@@ -1,0 +1,36 @@
+name: Promote the qualified M5 v46 release
+on:
+  push:
+    branches: [work/scenevibe-github-hygiene-002-archives]
+    paths: [.github/workflows/hygiene-002-promote-v46.yml]
+permissions:
+  contents: write
+jobs:
+  promote:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the original APK and promote release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'd43d81aa78a3faa5b86ac53a66ae54252430fe16'
+          api="repos/$GITHUB_REPOSITORY"
+          rel="$api/releases/466839823"
+          gh api "$rel" > "$RUNNER_TEMP/v46-before.json"
+          jq -e '.tag_name == "v46-m5" and .draft == false and .prerelease == true' "$RUNNER_TEMP/v46-before.json"
+          tag=$(gh api "$api/git/ref/tags/v46-m5" --jq '.object.sha')
+          test "$(gh api "$api/git/tags/$tag" --jq '.object.sha')" = '41d3f54a7f5a8340afe8ae6310f5d31edcab2828'
+          gh release download v46-m5 --repo "$GITHUB_REPOSITORY" --pattern scenevibe-companion-v46-m5.apk --dir "$RUNNER_TEMP"
+          printf '%s  %s\n' 'ca2ef54f1ebc0ad2758ff1153df3f32147be26c10d7718a5a5d584a5f0cd260f' "$RUNNER_TEMP/scenevibe-companion-v46-m5.apk" | sha256sum --check
+          gh api --method PATCH "$rel" --input qualification/hygiene002/v46-promotion.json > "$RUNNER_TEMP/v46-after.json"
+          jq -e '.tag_name == "v46-m5" and .prerelease == false' "$RUNNER_TEMP/v46-after.json"
+          diff <(jq -S '.assets | map({id,name,digest,size})' "$RUNNER_TEMP/v46-before.json") <(jq -S '.assets | map({id,name,digest,size})' "$RUNNER_TEMP/v46-after.json")
+          test "$(gh api "$api/git/ref/tags/v46-m5" --jq '.object.sha')" = "$tag"
+          test "$(gh api "$api/releases/latest" --jq '.tag_name')" = 'v46-m5'

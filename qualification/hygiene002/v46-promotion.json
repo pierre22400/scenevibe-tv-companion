@@ -1,0 +1,6 @@
+{
+  "name": "SceneVibe v46 M5 · Référence fonctionnelle recommandée",
+  "body": "Référence fonctionnelle recommandée de SceneVibe TV après acceptation de la recette Sony.\n\n- Validés sur Sony par Pierre : installation en place, Bibliothèque et libellés, Prime Video TEXT et AUDIO, réactivation après veille, parcours publics smartphone, privé Studio et QR, envoi pendant la veille.\n- Distribution publique PC : progression validée. Restitution finale non consignée séparément.\n- Redémarrage hors ligne et métrologie réseau sur la Sony : dispensés. Les résultats automatisés restent documentés séparément.\n\nAPK M5 d’origine, SHA-256 `ca2ef54f1ebc0ad2758ff1153df3f32147be26c10d7718a5a5d584a5f0cd260f`. Tag de construction sur `41d3f54a7f5a8340afe8ae6310f5d31edcab2828`.\n\n[Qualification et signature M5](https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/46910046079) · [Repli v47 vers le profil v44](https://github.com/pierre22400/scenevibe-tv-companion/releases/tag/v47-m5-rollback)\n",
+  "prerelease": false,
+  "make_latest": "true"
+}
