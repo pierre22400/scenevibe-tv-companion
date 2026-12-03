@@ -20,8 +20,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'ea7a2f87f20ae143f5c590c9865b38e9700bab47'"
-          test "$(git ls-remote origin refs/heads/work/scenevibe-autonomous-cloud-tv-001d | cut -f1)" = '35ec1482f897bd85ba193fc55ebf012752b07df5'"
+          test "$(git rev-parse HEAD^)" = 'e2414bb83b2016b1851ac69779e453a0daeb9e18'
+          test "$(git ls-remote origin refs/heads/work/scenevibe-autonomous-cloud-tv-001d | cut -f1)" = '35ec1482f897bd85ba193fc55ebf012752b07df5'
           git -c user.name='SceneVibe Repository Archive' -c user.email='archive@scenevibe.invalid' tag -a 'archive/hygiene002/closure/android-pr46' '35ec1482f897bd85ba193fc55ebf012752b07df5' -m 'PR 46 : qualification HTTPS Android v33 historique et preuves documentaires'
           git push origin 'refs/tags/archive/hygiene002/closure/android-pr46:refs/tags/archive/hygiene002/closure/android-pr46'
           test "$(git ls-remote origin 'refs/tags/archive/hygiene002/closure/android-pr46^{}' | cut -f1)" = '35ec1482f897bd85ba193fc55ebf012752b07df5'
