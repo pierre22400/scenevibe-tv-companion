@@ -1,0 +1,72 @@
+name: HYGIENE 002 - JVM et lint sur miroir Maven Central
+on:
+  push:
+    branches: [work/scenevibe-github-hygiene-002-archives]
+    paths: [.github/workflows/hygiene-002-mirror-android-debug.yml]
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      SCENEVIBE_CLOUD_ORIGIN: ''
+      SCENEVIBE_ENABLE_LAN_DEV: 'false'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d0348325b49fe73da4bfd3d39823c7a10bc71ab1
+      - name: Use the official Maven Central mirror on this runner
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/hygiene002-central-mirror.gradle" <<'GROOVY'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          settingsEvaluated { settings ->
+              [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each { repositories ->
+                  repositories.withType(MavenArtifactRepository).configureEach { repository ->
+                      if (repository.url?.host == "repo.maven.apache.org" || repository.url?.host == "repo1.maven.org") {
+                          repository.setUrl("https://maven-central.storage-download.googleapis.com/maven2/")
+                      }
+                  }
+              }
+          }
+          GROOVY
+          echo 'JAVA_TOOL_OPTIONS=-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/' >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Android toolchain
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Current permission, component, passive MEDIA and transport boundaries
+        # Other test_m4*/test_m5* Python modules compare exact historical file
+        # inventories/reversible patches, rather than the current application.
+        # Current security predicates stay here; M4/M5 runtime is characterized
+        # by all JVM tests below and by the native differential/durability jobs.
+        run: python3 -B -m unittest discover -s tests -p test_poc_contract.py -v
+      - name: Build, lint and run the full current JVM regression suite
+        run: gradle --no-daemon --max-workers=2 :app:assembleDebug :app:assembleRelease :app:lintDebug :app:lintRelease :app:testDebugUnitTest --stacktrace
+      - name: Retained M4/M5 suites, frozen fixtures and raw differential evidence
+        run: python3 -B .github/scripts/m4-phase-a-test-summary.py
+      - name: Build the LAN developer variant
+        env:
+          SCENEVIBE_ENABLE_LAN_DEV: 'true'
+        run: gradle --no-daemon --max-workers=2 :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenevibe-current-jvm-${{ github.run_id }}
+          path: |
+            app/build/test-results/testDebugUnitTest/TEST-*.xml
+            app/build/reports/m4-phase-a-summary.json
+            app/build/reports/lint-results-*.xml
+          if-no-files-found: error
+          retention-days: 14
