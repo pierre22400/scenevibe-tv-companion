@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d0348325b49fe73da4bfd3d39823c7a10bc71ab1
+          ref: 470535b29ad498bcbe40b9cd46be9ef3b9a8c74d
       - name: Use the official Maven Central mirror on this runner
         run: |
           set -euo pipefail
