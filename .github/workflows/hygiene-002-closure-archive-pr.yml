@@ -1,0 +1,27 @@
+name: Archive the historical Android PR 46
+on:
+  push:
+    branches: [work/scenevibe-github-hygiene-002-archives]
+    paths: [.github/workflows/hygiene-002-closure-archive-pr.yml]
+permissions:
+  contents: write
+jobs:
+  check:
+    if: github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Verify the pinned historical record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'ea7a2f87f20ae143f5c590c9865b38e9700bab47'"
+          test "$(git ls-remote origin refs/heads/work/scenevibe-autonomous-cloud-tv-001d | cut -f1)" = '35ec1482f897bd85ba193fc55ebf012752b07df5'"
+          git -c user.name='SceneVibe Repository Archive' -c user.email='archive@scenevibe.invalid' tag -a 'archive/hygiene002/closure/android-pr46' '35ec1482f897bd85ba193fc55ebf012752b07df5' -m 'PR 46 : qualification HTTPS Android v33 historique et preuves documentaires'
+          git push origin 'refs/tags/archive/hygiene002/closure/android-pr46:refs/tags/archive/hygiene002/closure/android-pr46'
+          test "$(git ls-remote origin 'refs/tags/archive/hygiene002/closure/android-pr46^{}' | cut -f1)" = '35ec1482f897bd85ba193fc55ebf012752b07df5'
