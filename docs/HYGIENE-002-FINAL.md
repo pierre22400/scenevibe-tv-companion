@@ -41,3 +41,22 @@ Le [tag de la PR 46](https://github.com/pierre22400/scenevibe-tv-companion/tree/
 ## Suivi
 
 La décision de promotion fonctionnelle Sony, la possibilité de renvoyer une Track et le polish TV sont documentés dans la [branche d’intégration de la PR 56](https://github.com/pierre22400/scenevibe-tv-companion/pull/56). Les opérations Cloud sont suivies dans le [dossier final Cloud](https://github.com/pierre22400/interface-scenevibe/blob/work/scenevibe-github-hygiene-002-archives/docs/HYGIENE-002-FINAL.md).
+
+Le nouvel essai du build et de la suite JVM a rencontré 67 erreurs de téléchargement Robolectric. Les 67 rapports XML indiquent un HTTP 429 Maven. Le précédent passage Android debug reste le résultat de compilation et de validation sur le même arbre applicatif. Le contrôle distinct sur les services TV-FIRST 008 reste bloquant. [Relance CI](https://github.com/pierre22400/scenevibe-tv-companion/actions/runs/47025450907)
+
+## Bilan chiffré
+
+| Indicateur | Départ | Après première phase | Relevé du 3 décembre |
+|---|---:|---:|---:|
+| Branches Android | 78 | 61 | 61 |
+| Branches Cloud | 102 | 69 | 65 |
+| Total | 180 | 130 | 126 |
+| PR ouvertes Android | 31 | 15 | 16 |
+| PR ouvertes Cloud | 21 | 13 | 2 |
+| Releases | 0 | 5 | 5 |
+| Branches supprimées | 0 | 55 | 59 |
+| Commits historiques perdus | 0 | 0 | 0 |
+
+Le relevé des SHA est antérieur à la publication de ce bilan sur les branches d’archives. Les nouveaux enregistrements versionnés détaillent les statuts finaux.
+
+[Branches conservées](github-hygiene-002/final-branches.csv) · [Décisions sur les PR historiques](github-hygiene-002/final-pull-requests.csv) · [Tags vérifiés](github-hygiene-002/final-tags.csv) · [Journaux des suppressions](github-hygiene-002/journal-suppressions.csv)
