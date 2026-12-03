@@ -1,0 +1,26 @@
+name: Archive the TV-FIRST 008 source and qualification
+on:
+  push:
+    branches: [work/scenevibe-github-hygiene-002-archives]
+    paths: [.github/workflows/hygiene-002-archive-tv-first-008.yml]
+permissions:
+  contents: write
+jobs:
+  archive:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Pin both immutable snapshots
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '37c088a7a5df2e8332f67983e41c7290fea18989'
+          test "$(git ls-remote origin 'refs/heads/work/scenevibe-github-hygiene-002' | cut -f1)" = '660523a07d463aa22db6dcf66a23384e509f233d'
+          git -c user.name='SceneVibe Archive' -c user.email='archive@scenevibe.invalid' tag -a 'archive/tv-first-008-original' '43cf9d3094b6bf497457b310d320844f261baa9c' -m 'TV-FIRST 008 : conservation intégrale du code et des preuves'
+          git -c user.name='SceneVibe Archive' -c user.email='archive@scenevibe.invalid' tag -a 'archive/tv-first-008-before-retirement' '660523a07d463aa22db6dcf66a23384e509f233d' -m 'TV-FIRST 008 : conservation intégrale du code et des preuves'
+          git push --atomic origin 'refs/tags/archive/tv-first-008-original:refs/tags/archive/tv-first-008-original' 'refs/tags/archive/tv-first-008-before-retirement:refs/tags/archive/tv-first-008-before-retirement'
+          test "$(git ls-remote origin 'refs/tags/archive/tv-first-008-original^{}' | cut -f1)" = '43cf9d3094b6bf497457b310d320844f261baa9c'
+          test "$(git ls-remote origin 'refs/tags/archive/tv-first-008-before-retirement^{}' | cut -f1)" = '660523a07d463aa22db6dcf66a23384e509f233d'
