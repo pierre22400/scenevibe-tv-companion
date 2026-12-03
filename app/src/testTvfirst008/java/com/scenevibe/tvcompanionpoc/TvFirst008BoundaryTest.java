@@ -29,7 +29,7 @@ import static org.junit.Assert.*;
 @Config(sdk={31,35})
 @LooperMode(LooperMode.Mode.PAUSED)
 public final class TvFirst008BoundaryTest {
-    /** The merged installable profile exposes only the TV launcher and Internet permission.
+    /** The merged installable profile exposes only the TV launcher and the qualified network permissions.
      * AndroidX additionally protects its own non-exported receivers with an app-local signature permission;
      * this grants no platform capability and must never become normal/dangerous or externally namespaced.
      */
@@ -39,7 +39,7 @@ public final class TvFirst008BoundaryTest {
         assertEquals(13,BuildConfig.VERSION_CODE);assertEquals("",BuildConfig.CLOUD_ORIGIN);assertFalse(BuildConfig.DEBUG);
         PackageInfo info=context.getPackageManager().getPackageInfo(context.getPackageName(),PackageManager.GET_PERMISSIONS|PackageManager.GET_SERVICES|PackageManager.GET_RECEIVERS|PackageManager.MATCH_DISABLED_COMPONENTS);
         String receiverPermission=context.getPackageName()+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION";
-        assertArrayEquals(new String[]{"android.permission.INTERNET",receiverPermission},info.requestedPermissions);
+        assertArrayEquals(new String[]{"android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE",receiverPermission},info.requestedPermissions);
         android.content.pm.PermissionInfo privateReceiver=context.getPackageManager().getPermissionInfo(receiverPermission,0);
         assertEquals(context.getPackageName(),privateReceiver.packageName);
         assertEquals(android.content.pm.PermissionInfo.PROTECTION_SIGNATURE,
