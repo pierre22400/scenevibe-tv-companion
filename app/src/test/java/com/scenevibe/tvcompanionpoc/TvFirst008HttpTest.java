@@ -77,6 +77,13 @@ public final class TvFirst008HttpTest {
         JSONObject huge=new JSONObject().put("value","a".repeat(16_385));
         assertThrows(IllegalArgumentException.class,()->client.request("POST",path(),null,huge));assertEquals(0,last.output.size());assertTrue(last.closed);
     }
+    /** The shared production transport refuses malformed and non-HTTPS origins. */
+    @Test public void productionTransportHasNoLoopbackHttpOrFallbackOrigin() {
+        for (String origin : new String[]{"", "http://127.0.0.1:1234", "https://host:443",
+                "https://host/path", "https://user@host", "https://host?x=1"}) {
+            assertThrows(IllegalArgumentException.class, () -> new TvFirst008Http(origin));
+        }
+    }
     /** Use only the exact additive cache-profile route. */
     private static String path() { return "/api/v1/test?profile="+TvFirst008Wire.PROFILE; }
     /** Native connection fixture leaves the production request algorithm unchanged. */
