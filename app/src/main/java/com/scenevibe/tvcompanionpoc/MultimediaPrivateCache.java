@@ -88,8 +88,25 @@ final class MultimediaPrivateCache {
                 && (before.snapshot()==null || MultimediaDeliveryProfile.CODEC.equals(before.snapshot().codecId())),"DEDICATED_MULTIMEDIA_STORE_REQUIRED");
     }
 
+    /** Relit la version courante et autorise la réutilisation uniquement pour le même appareil, la même publication et le même contenu. */
+    private Prepared reusableRelease(InstallationStore.ReadResult previous, MultimediaCloudClient.Binding binding) {
+        try {
+            Prepared cached=readPointer(previous);
+            if(cached==null || !cached.binding.device.equals(binding.device)
+                    || !cached.binding.generation.equals(binding.generation)
+                    || !cached.binding.publication.equals(binding.publication)
+                    || !cached.binding.sha256.equals(binding.sha256))return null;
+            return cached;
+        } catch(Exception unusableCache) {return null;}
+    }
+
     /** Download the whole set, publish one atomic pointer, read back, then emit only a cache receipt. */
     Prepared download(MultimediaCloudClient client,MultimediaCloudClient.Binding binding) throws Exception {
+        return download(client,binding,false);
+    }
+
+    /** Installe l'intention courante du Studio 005 en réutilisant si possible les octets déjà vérifiés. */
+    Prepared download(MultimediaCloudClient client,MultimediaCloudClient.Binding binding,boolean reuseCurrentRelease) throws Exception {
         synchronized(domain==null?directories.writer:domain.writer) {
             synchronized(directories.writer) {
                 if(directories.recoveryUncertain)throw new IllegalStateException("CACHE_ROLLBACK_FAILED");
@@ -119,15 +136,24 @@ final class MultimediaPrivateCache {
                 File committed=new File(root,"set-"+UUID.randomUUID().toString().replace("-",""));boolean pointed=false,success=false;
                 MultimediaDeliveryProfile.require(stage.mkdir(),"STAGING_UNAVAILABLE");
                 try {
-                    MultimediaDeliveryProfile profile=client.profile(binding);
-                    client.expectMedia(profile);
+                    Prepared reusable=reuseCurrentRelease?reusableRelease(previous,binding):null;
+                    if(reusable!=null) {
+                        client.verify(binding);
+                        client.verifyingMedia();
+                    }
+                    MultimediaDeliveryProfile profile=reusable==null?client.profile(binding):reusable.profile;
+                    if(reusable==null)client.expectMedia(profile);
                     byte[] bindingBytes=binding.json().toString().getBytes(StandardCharsets.UTF_8);
                     directories.requireSpace(profile,profile.encoded.length+bindingBytes.length);
                     Map<String,byte[]> physical=new LinkedHashMap<>();
                     for(MultimediaDeliveryProfile.Resource row:profile.resources) {
                         client.check();byte[] bytes=physical.get(row.sha256);
-                        if(bytes==null) {bytes=client.resource(binding,row);physical.put(row.sha256,bytes);writer.write(new File(stage,row.sha256+".mp3"),bytes);}
-                        MultimediaDeliveryProfile.require(bytes.length==row.byteLength && MultimediaDeliveryProfile.hash(bytes).equals(row.sha256),"MP3_INTEGRITY");
+                        if(bytes==null) {
+                            bytes=reusable==null?client.resource(binding,row):readFile(new File(reusable.directory,row.sha256+".mp3"),MultimediaDeliveryProfile.MAX_AUDIO);
+                            MultimediaDeliveryProfile.require(bytes.length==row.byteLength && MultimediaDeliveryProfile.hash(bytes).equals(row.sha256),"MP3_INTEGRITY");
+                            physical.put(row.sha256,bytes);
+                            writer.write(new File(stage,row.sha256+".mp3"),bytes);
+                        }
                     }
                     client.verifyingMedia();
                     profile.prepare(physical,decoder);writer.write(new File(stage,"profile.json"),profile.encoded);

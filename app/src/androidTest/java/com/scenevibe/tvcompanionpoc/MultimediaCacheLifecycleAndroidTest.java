@@ -206,6 +206,30 @@ public final class MultimediaCacheLifecycleAndroidTest {
         }
     }
 
+    /** Un renvoi vérifie l'autorisation et réutilise le cache valide, puis recharge si le cache est endommagé. */
+    @Test public void privateResendReusesOnlyVerifiedMedia() throws Exception {
+        requireEmulator();
+        ManualNativeFixture fixture=new ManualNativeFixture();
+        try {
+            MultimediaPrivateCache.Prepared first=fixture.download();
+            int receipts=fixture.port.receipts;
+            fixture.replacement();
+            fixture.port.fault="corrupt";
+            MultimediaPrivateCache.Prepared reused=fixture.cache.download(fixture.client,fixture.binding,true);
+            assertTrue(fixture.binding.same(reused.binding));
+            assertEquals(receipts+1,fixture.port.receipts);
+            assertEquals(first.binding.sha256,reused.binding.sha256);
+            Files.write(reused.resource(reused.profile.resources.get(0).id).toPath(),new byte[]{0});
+            fixture.replacement();
+            fixture.port.fault="";
+            assertTrue(fixture.binding.same(fixture.cache.download(fixture.client,fixture.binding,true).binding));
+            assertEquals(receipts+2,fixture.port.receipts);
+            assertEquals(1,sets(fixture.root));
+        } finally {
+            fixture.cleanup();
+        }
+    }
+
     /** Action du banc susceptible de lever une erreur de disque. */
     private interface CheckedAction {
         /** Exécute exactement une tentative. */
