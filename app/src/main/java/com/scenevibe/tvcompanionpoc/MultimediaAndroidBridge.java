@@ -65,7 +65,7 @@ final class MultimediaAndroidBridge {
         try {
             client.studioInbox(command.progress("DOWNLOADING"));
             MultimediaCloudClient.Binding binding=client.select(source.pendingStudioPrivate(command,client.currentRevision()));
-            MultimediaPrivateCache.Prepared prepared=cache.download(client,binding);
+            MultimediaPrivateCache.Prepared prepared=cache.download(client,binding,source.usesPrototype005Cache());
             source.multimediaCached(binding,session,()->{});
             return prepared;
         } finally {TvFirst009TextServiceOwner.endStudioCacheSwitch();}

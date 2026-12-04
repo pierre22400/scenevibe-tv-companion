@@ -206,6 +206,75 @@ public final class MultimediaCacheLifecycleAndroidTest {
         }
     }
 
+    /** Un renvoi vérifie l'autorisation et réutilise le cache valide, puis recharge si le cache est endommagé. */
+    @Test public void privateResendReusesOnlyVerifiedMedia() throws Exception {
+        requireEmulator();
+        ManualNativeFixture fixture=new ManualNativeFixture();
+        try {
+            MultimediaPrivateCache.Prepared first=fixture.download();
+            var port=fixture.port;
+            int receipts=port.receipts;
+            int packages=port.packageRequests;
+            int manifests=port.manifestRequests;
+            int audio=port.audioRequests;
+            int validations=port.validations;
+            assertTrue(first.binding.same(fixture.binding));
+            assertEquals(1,receipts);
+            assertTrue(packages>0 && manifests>0 && audio>0);
+
+            fixture.replacement();
+            MultimediaPrivateCache.Prepared reused=fixture.cache.download(fixture.client,fixture.binding,true);
+            assertTrue(fixture.binding.same(reused.binding));
+            assertEquals(first.binding.sha256,reused.binding.sha256);
+            assertEquals(receipts+1,port.receipts);
+            assertTrue(port.validations>validations);
+            assertEquals(packages,port.packageRequests);
+            assertEquals(manifests,port.manifestRequests);
+            assertEquals(audio,port.audioRequests);
+
+            fixture.replacement();
+            port.fault="denied";
+            expectFailure(IllegalArgumentException.class,()->fixture.cache.download(fixture.client,fixture.binding,true));
+            assertEquals(receipts+1,port.receipts);
+            assertEquals(packages,port.packageRequests);
+            assertEquals(manifests,port.manifestRequests);
+            assertEquals(audio,port.audioRequests);
+            assertTrue(reused.binding.same(fixture.cache.read().binding));
+
+            port.fault="";
+            Files.delete(reused.resource(reused.profile.resources.get(0).id).toPath());
+            fixture.replacement();
+            MultimediaPrivateCache.Prepared recovered=fixture.cache.download(fixture.client,fixture.binding,true);
+            assertTrue(fixture.binding.same(recovered.binding));
+            assertEquals(receipts+2,port.receipts);
+            assertEquals(packages*2,port.packageRequests);
+            assertEquals(manifests*2,port.manifestRequests);
+            assertEquals(audio*2,port.audioRequests);
+
+            Files.write(recovered.resource(recovered.profile.resources.get(0).id).toPath(),new byte[]{0});
+            fixture.replacement();
+            assertTrue(fixture.binding.same(fixture.cache.download(fixture.client,fixture.binding,true).binding));
+            assertEquals(receipts+3,port.receipts);
+            assertEquals(packages*3,port.packageRequests);
+            assertEquals(manifests*3,port.manifestRequests);
+            assertEquals(audio*3,port.audioRequests);
+
+            fixture.revisePublication();
+            assertNotEquals(first.binding.sha256,fixture.binding.sha256);
+            assertTrue(fixture.binding.same(fixture.cache.download(fixture.client,fixture.binding,true).binding));
+            assertEquals(receipts+4,port.receipts);
+            assertEquals(packages*4,port.packageRequests);
+            assertEquals(manifests*4,port.manifestRequests);
+            assertEquals(audio*4,port.audioRequests);
+            HistoricalM5ContinuityTest.report(InstrumentationRegistry.getInstrumentation(),
+                    "SV48_PRIVATE_PASS first="+audio+" reused=0 denied=0 missing="+audio+
+                            " corrupt="+audio+" revised="+audio+" packageAndManifestOnReuse=0");
+            assertEquals(1,sets(fixture.root));
+        } finally {
+            fixture.cleanup();
+        }
+    }
+
     /** Action du banc susceptible de lever une erreur de disque. */
     private interface CheckedAction {
         /** Exécute exactement une tentative. */
