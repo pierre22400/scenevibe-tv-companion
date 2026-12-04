@@ -25,8 +25,8 @@ final class ManualNativeFixture {
     final String namespace="multimedia003d_cache_"+generation.replace("-","");
     final File root;
     final JSONObject facts;
-    final byte[] profileBytes;
-    final MultimediaDeliveryProfile profile;
+    byte[] profileBytes;
+    MultimediaDeliveryProfile profile;
     MultimediaCloudClient.Binding binding;
     final Lease lease;
     final Port port;
@@ -65,6 +65,16 @@ final class ManualNativeFixture {
     }
     /** Allocate only test authority coordinates, never an OS or Cloud mutation. */
     void replacement() throws Exception {binding=new MultimediaCloudClient.Binding(binding.json().put("revision",binding.revision+1).put("intentionId",UUID.randomUUID().toString()));}
+    /** Publie une révision synthétique distincte dont le nouveau paquet garde les mêmes ressources. */
+    void revisePublication() throws Exception {
+        byte[] revised=MediaUniversalAndroidTest.unidentified(asset("profile.json"),true);
+        MultimediaDeliveryProfile updated=new MultimediaDeliveryProfile(revised);
+        replacement();
+        binding=new MultimediaCloudClient.Binding(binding.json().put("publicationId",UUID.randomUUID().toString())
+                .put("packageSha256",updated.packageSha256));
+        profileBytes=revised;
+        profile=updated;
+    }
     /** Remove only this test-owned subtree without following links. */
     void cleanup() throws Exception {remove(root);target.getSharedPreferences(namespace,Context.MODE_PRIVATE).edit().clear().commit();}
     /** Delete only a test-owned tree, refusing traversal through symbolic links. */
@@ -88,7 +98,7 @@ final class ManualNativeFixture {
     }
     /** Deterministic response fixture, not a replacement for client/cache/decoder implementations. */
     static final class Port implements MultimediaCloudClient.Port {
-        final ManualNativeFixture fixture;String fault="";int audioRequests,receipts;Runnable onAudio;
+        final ManualNativeFixture fixture;String fault="";int packageRequests,manifestRequests,audioRequests,validations,receipts;Runnable onAudio;
         /** Retain only the immutable source bytes and selected test tuple. */ Port(ManualNativeFixture fixture){this.fixture=fixture;}
         /** Return exact MIME/length and bytes through the production client's real validation path. */
         @Override public MultimediaCloudClient.Reply open(String method,String path,String token,byte[] body) throws Exception {
@@ -102,9 +112,20 @@ final class ManualNativeFixture {
                         .put("publicationId",command.getString("publicationId")).put("generation",command.getString("generation"))
                         .put("revision",command.getLong("expectedRevision")+1));
                     data=fixture.binding.json().toString().getBytes(StandardCharsets.UTF_8);break;
-                case "validate":data=fixture.binding.json().toString().getBytes(StandardCharsets.UTF_8);break;
-                case "package":data=fixture.profileBytes.clone();mime="application/vnd.scenevibe.multimedia+json";break;
-                case "manifest":data=fixture.profile.resourceManifestBytes.clone();break;
+                case "validate":
+                    validations++;
+                    if("denied".equals(fault))status=403;
+                    data=fixture.binding.json().toString().getBytes(StandardCharsets.UTF_8);
+                    break;
+                case "package":
+                    packageRequests++;
+                    data=fixture.profileBytes.clone();
+                    mime="application/vnd.scenevibe.multimedia+json";
+                    break;
+                case "manifest":
+                    manifestRequests++;
+                    data=fixture.profile.resourceManifestBytes.clone();
+                    break;
                 case "resource":
                     audioRequests++;mime="audio/mpeg";String resourceId=android.net.Uri.parse("https://fixture.invalid"+path).getQueryParameter("resourceId");
                     MultimediaDeliveryProfile.Resource selected=null;

@@ -30,19 +30,20 @@ public final class Prototype005aAndroidTest {
     private final Instrumentation instrument=InstrumentationRegistry.getInstrumentation();
     private final Context target=instrument.getTargetContext();
 
-    /** Vérifie le même Keystore et les mêmes médias à travers v44 → v46 → v47. */
+    /** Vérifie le même Keystore et les mêmes médias entre installations successives sur l'AVD. */
     @Test public void inPlaceUpgradeAndLocalChoice() throws Exception {
         UiDevice remote=HistoricalM5ContinuityTest.device(instrument);
         assertEquals("1",remote.executeShellCommand("settings get global airplane_mode_on").trim());
         int phase=Integer.parseInt(InstrumentationRegistry.getArguments().getString("phase",""));
         assertEquals(phase,target.getPackageManager().getPackageInfo(target.getPackageName(),0).getLongVersionCode());
         assertTrue(BuildConfig.PROTOTYPE_005 && BuildConfig.MANUAL_INBOX_004C);
-        assertEquals(phase == 46, target.getClassLoader().loadClass(target.getPackageName() + ".BuildConfig")
+        assertEquals(phase == 46 || phase == 48, target.getClassLoader().loadClass(target.getPackageName() + ".BuildConfig")
                 .getField("STABILIZATION_005A").getBoolean(null));
         var state=PublicCompanionOwner.identityState(target);
         var acquisition=new PublicLocalAcquisition(target);
         var proof=target.getSharedPreferences("sv005a-upgrade-test",0);
-        if(phase==44) {
+        boolean seed="true".equals(InstrumentationRegistry.getArguments().getString("seed"));
+        if(phase==44 || seed) {
             PublicNativeFixture fixture=new PublicNativeFixture("prototype005a-upgrade-fixture");
             try {
                 state.claimed(new JSONObject().put("profile",TvFirst008Wire.PROFILE).put("deviceId",fixture.device)

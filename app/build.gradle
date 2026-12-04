@@ -17,6 +17,11 @@ def prototype005 = providers.gradleProperty("scenevibePrototype005").orElse("fal
 def prototype005Rollback = providers.gradleProperty("scenevibePrototype005Rollback").orElse("false").get() == "true"
 // La v47 restaure le comportement v44 sur la même origine et dans les mêmes caches.
 def stabilization005a = providers.gradleProperty("scenevibeStabilization005a").orElse("false").get() == "true"
+// La v48 conserve le profil de livraison v46 et incrémente sa version.
+def trackResend001 = providers.gradleProperty("scenevibeTrackResend001").orElse("false").get() == "true"
+if (trackResend001 && !stabilization005a) {
+    throw new GradleException("SceneVibe Track Resend v48 requires the 005-A release profile")
+}
 def stabilization005aRollback = providers.gradleProperty("scenevibeStabilization005aRollback").orElse("false").get() == "true"
 if ((stabilization005a || stabilization005aRollback) && (!prototype005 || prototype005Rollback ||
         stabilization005a && stabilization005aRollback)) {
@@ -400,8 +405,10 @@ androidComponents {
                 output.versionName.set("0.8.2-event-driven-local-track-v44-qualification")
             }
             if (stabilization005a) {
-                output.versionCode.set(46)
-                output.versionName.set("0.8.2-scenevibe-v46-stabilisation-005a")
+                output.versionCode.set(trackResend001 ? 48 : 46)
+                output.versionName.set(trackResend001
+                        ? "0.8.2-scenevibe-v48-track-resend-001"
+                        : "0.8.2-scenevibe-v46-stabilisation-005a")
             }
             if (stabilization005aRollback) {
                 output.versionCode.set(47)

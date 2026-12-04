@@ -1,0 +1,150 @@
+# Qualifie et publie la v48 M5 sur la branche Track Resend avec la signature existante.
+name: SceneVibe Track Resend 001 v48 M5
+
+on:
+  push:
+    branches: [work/scenevibe-track-resend-001]
+    paths:
+      - app/**
+      - .github/workflows/track-resend001-v48.yml
+      - qualification/track-resend001/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scenevibe-track-resend-001-v48
+  cancel-in-progress: false
+
+jobs:
+  qualify-and-release:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion' && github.ref == 'refs/heads/work/scenevibe-track-resend-001'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      SCENEVIBE_EVENT_004_GATEWAY: https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Build the update fixtures and unsigned v48
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+          source qualification/cloud-resource001b/profile.sh
+          work="$RUNNER_TEMP/sv48"
+          mkdir -p "$work/release"
+          common=(--no-daemon --max-workers=2 -PscenevibePublicAcquisition003=true -PscenevibePrototype005=true)
+          test_profile=(-PscenevibeTvUx002NativeQualification=true)
+          v46=(-PscenevibeStabilization005a=true)
+          v48=("${v46[@]}" -PscenevibeTrackResend001=true)
+          apk=app/build/outputs/apk/tvux002/app-tvux002.apk
+          gradle "${common[@]}" "${test_profile[@]}" "${v46[@]}" assembleTvux002
+          cp "$apk" "$work/debug-v46.apk"
+          gradle "${common[@]}" "${test_profile[@]}" -PscenevibeStabilization005aRollback=true assembleTvux002
+          cp "$apk" "$work/debug-v47.apk"
+          gradle "${common[@]}" "${test_profile[@]}" "${v48[@]}" assembleTvux002 assembleTvux002AndroidTest
+          cp "$apk" "$work/debug-v48.apk"
+          cp app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk "$work/tests.apk"
+          gradle "${common[@]}" "${v48[@]}" -PscenevibeQualificationUnsigned=true assembleTvux002
+          cp app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk "$work/unsigned.apk"
+      - name: Verify the current Cloud and retrieve the official M5 references
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/sv48"
+          curl --silent --show-error --fail --max-time 25 --proto '=https' \
+            "$SCENEVIBE_EVENT_004_GATEWAY/api/qualification/autonomous/studio-build" |
+            jq -e '.scope=="PROTOTYPE_005_PREVIEW" and .commit=="e5f3cc742f3f5311ee6ce9551bb0f7cbf6479404"' >/dev/null
+          gh release download v46-m5 --repo "$GITHUB_REPOSITORY" \
+            --pattern scenevibe-companion-v46-m5.apk --output "$work/m5-v46.apk"
+          gh release download v47-m5-rollback --repo "$GITHUB_REPOSITORY" \
+            --pattern scenevibe-companion-repli-v47-m5.apk --output "$work/m5-v47.apk"
+          printf '%s  %s\n' ca2ef54f1ebc0ad2758ff1153df3f32147be26c10d7718a5a5d584a5f0cd260f "$work/m5-v46.apk" \
+            820cc73a6e65db02d9311d50fb56d99bbb665535de1b5cb2aebb6818b6df75b0 "$work/m5-v47.apk" | sha256sum -c -
+      - name: Sign with the historical M5 and verify package, version and permissions
+        env:
+          SCENEVIBE_ANDROID_KEYSTORE_BASE64: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_BASE64 }}
+          SCENEVIBE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_PASSWORD }}
+          SCENEVIBE_ANDROID_KEY_ALIAS: ${{ secrets.SCENEVIBE_ANDROID_KEY_ALIAS }}
+          SCENEVIBE_ANDROID_KEY_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="${ANDROID_HOME:?}/build-tools/34.0.0"
+          work="$RUNNER_TEMP/sv48"
+          output="$work/release"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          certificate=f908bf564ed97ba67e02b1ebc89eb0239cf980752587f55eb9ec0419791a2e9c
+          sed -n '/^verify()/,/^}/p; /^sign()/,/^}/p' qualification/viewer001c/sign.sh > "$tmp/m5-functions.sh"
+          source "$tmp/m5-functions.sh"
+          verify "$work/m5-v46.apk" 46
+          verify "$work/m5-v47.apk" 47
+          printf '%s' "${SCENEVIBE_ANDROID_KEYSTORE_BASE64:?}" | base64 -d > "$tmp/m5.jks"
+          apk="$output/scenevibe-companion-v48-m5.apk"
+          sign "$work/unsigned.apk" "$apk"
+          verify "$apk" 48
+          grep -Fq "versionName='0.8.2-scenevibe-v48-track-resend-001'" "$output/v48-badging.txt"
+          for version in 46 47 48; do
+            awk -F "'" '/^uses-permission/ {print $2}' "$output/v$version-badging.txt" | sort -u > "$tmp/v$version-permissions.txt"
+            test -s "$tmp/v$version-permissions.txt"
+          done
+          diff -u "$tmp/v46-permissions.txt" "$tmp/v48-permissions.txt"
+          diff -u "$tmp/v47-permissions.txt" "$tmp/v48-permissions.txt"
+          (cd "$output" && sha256sum scenevibe-companion-v48-m5.apk > SHA256SUMS)
+      - name: Enable the isolated AVD hardware acceleration
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle --timeout=10
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 31
+          target: android-tv
+          profile: tv_1080p
+          arch: x86
+          disk-size: 2048M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 2048 -cores 2
+          script: bash qualification/track-resend001/qualify-v48.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: scenevibe-v48-proof
+          path: |
+            ${{ runner.temp }}/sv48/release/*.log
+            ${{ runner.temp }}/sv48/release/*-signature.txt
+            ${{ runner.temp }}/sv48/release/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Publish the qualified v48 for the Sony recipe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/sv48/release"
+          printf 'Android %s\nCloud e5f3cc742f3f5311ee6ce9551bb0f7cbf6479404\nCI %s/%s/actions/runs/%s\n' \
+            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$out/provenance.txt"
+          gh release create v48-m5 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title 'SceneVibe Companion v48 M5 · TRACK RESEND 001' \
+            --notes-file qualification/track-resend001/release-v48.md \
+            "$out/scenevibe-companion-v48-m5.apk" "$out/SHA256SUMS" "$out/v48-signature.txt" \
+            "$out/provenance.txt" "$out/private-transfer-v48.log" \
+            "$out/m5-v46-to-v48.log" "$out/m5-v47-to-v48.log"
