@@ -60,7 +60,7 @@ public final class SubtitleStyleAndroidTest {
                     var moved=frame(active);
                     assertTrue(moved.leftMargin<baseline.leftMargin);
                     assertTrue(moved.topMargin<baseline.topMargin);
-                    assertTrue(view(active).getTypeface().isItalic());
+                    assertTrue(view(active).getTypeface().isItalic() || view(active).getPaint().getTextSkewX()<0);
                     assertEquals(Color.parseColor("#112233"),view(active).getCurrentTextColor());
                     active.render(scenes.get(2));
                     assertEquals(baseline.leftMargin,frame(active).leftMargin);

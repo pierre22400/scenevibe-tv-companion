@@ -1,6 +1,7 @@
 package com.scenevibe.tvcompanionpoc;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -85,7 +86,7 @@ final class SubtitleStyle {
             }
             if (scene.elements.size() != 1 || scene.elements.get(0).type != OverlayManifest.PrimitiveType.TEXT) throw invalid();
             scenes.add(new OverlayManifest.Scene(scene.id, scene.startMs, scene.durationMs,
-                    List.of(new OverlayManifest.Element(scene.elements.get(0), style))));
+                    Collections.singletonList(new OverlayManifest.Element(scene.elements.get(0), style))));
         }
         return new OverlayManifest(original.manifestId, original.product, original.sourceId,
                 original.clockMode, original.pauseBehavior, scenes);

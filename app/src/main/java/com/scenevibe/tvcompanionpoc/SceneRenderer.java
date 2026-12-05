@@ -257,7 +257,9 @@ final class SceneRenderer {
     /** Use the chosen font size, or the largest that can fit all wrapped lines on screen. */
     private int measureSubtitle(TextView view,int widthSpec,int size) {
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX,size*scaleY);
-        view.setLineHeight(Math.max(1,Math.round(size*scaleY*1.2f)));
+        // setLineHeight was added after the Companion's Android 8 minimum.
+        int lineHeight=Math.max(1,Math.round(size*scaleY*1.2f));
+        view.setLineSpacing(lineHeight-view.getPaint().getFontMetricsInt(null),1f);
         view.measure(widthSpec,View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         return view.getMeasuredHeight();
     }
