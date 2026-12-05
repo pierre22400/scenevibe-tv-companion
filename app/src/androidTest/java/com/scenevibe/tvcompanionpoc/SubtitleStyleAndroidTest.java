@@ -7,6 +7,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
@@ -24,12 +25,20 @@ public final class SubtitleStyleAndroidTest {
         var fixture=new PublicNativeFixture();
         try {
             fixture.profile=SubtitleQualificationFixture.build(fixture.profile,true);
-            fixture.pair();
-            fixture.download();
+            fixture.state.claimed(new JSONObject().put("profile",TvFirst008Wire.PROFILE).put("deviceId",fixture.device)
+                    .put("generation",fixture.generation).put("deviceToken",fixture.token)
+                    .put("consentExpiresAt",fixture.grantExpires));
+            fixture.claimed=true;
+            fixture.select();
+            var binding=new PublicCatalogueCandidate.Binding(fixture.command,fixture.device,fixture.generation,System.currentTimeMillis());
+            var client=new PublicCloudClient(fixture.state,fixture);
+            var acquisition=new PublicLocalAcquisition(fixture.target);
+            assertNotNull(new PublicMultimediaCache(fixture.target,fixture.generation,acquisition)
+                    .download(client,binding,()->false));
             assertEquals(1,fixture.audioRequests);
             assertEquals(1,fixture.cacheReceipts);
             fixture.revoked=true;
-            var restored=fixture.cache().read();
+            var restored=fixture.cache().readAcquired(acquisition.read());
             assertNotNull(restored);
             assertEquals(7,restored.track.calendar.events().size());
             assertEquals(1,restored.track.audio.size());
