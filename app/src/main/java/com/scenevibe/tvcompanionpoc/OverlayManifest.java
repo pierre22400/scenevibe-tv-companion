@@ -111,12 +111,31 @@ final class OverlayManifest {
         final String gridColor;
         final List<List<String>> rows;
         final List<Element> children;
+        final SubtitleStyle subtitle;
 
         Element(String id,PrimitiveType type,Frame frame,int zIndex,float opacity,
                 Animation animation,String text,String assetRef,String fit,String color,
                 String backgroundColor,int fontSize,boolean bold,String textAlign,int padding,
                 int cornerRadius,String fillColor,String gridColor,List<List<String>> rows,
                 List<Element> children) {
+            this(id,type,frame,zIndex,opacity,animation,text,assetRef,fit,color,backgroundColor,
+                    fontSize,bold,textAlign,padding,cornerRadius,fillColor,gridColor,rows,children,null);
+        }
+
+        /** Retain the single verified TEXT element and attach styling only for this rendering session. */
+        Element(Element base, SubtitleStyle subtitle) {
+            this(base.id,base.type,base.frame,base.zIndex,base.opacity,null,base.text,base.assetRef,base.fit,
+                    subtitle.color,subtitle.background,subtitle.size,false,base.textAlign,SubtitleStyle.PADDING,
+                    SubtitleStyle.RADIUS,base.fillColor,base.gridColor,base.rows,base.children,subtitle);
+        }
+
+        /** Freeze all properties, including the optional verified styling extension. */
+        private Element(String id,PrimitiveType type,Frame frame,int zIndex,float opacity,
+                Animation animation,String text,String assetRef,String fit,String color,
+                String backgroundColor,int fontSize,boolean bold,String textAlign,int padding,
+                int cornerRadius,String fillColor,String gridColor,List<List<String>> rows,
+                List<Element> children,SubtitleStyle subtitle) {
+            this.subtitle=subtitle;
             this.id=id;
             this.type=type;
             this.frame=frame;

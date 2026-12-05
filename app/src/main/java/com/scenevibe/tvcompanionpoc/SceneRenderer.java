@@ -7,6 +7,8 @@ import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
+import android.text.Layout;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -201,7 +203,8 @@ final class SceneRenderer {
                 throw new IllegalArgumentException("Unsupported primitive");
         }
         view.setAlpha(element.opacity);
-        applyFrame(view,element.frame);
+        if(element.subtitle==null)applyFrame(view,element.frame);
+        else applySubtitleFrame((TextView)view,element);
         applyEnterAnimation(view,element);
         return view;
     }
@@ -216,8 +219,47 @@ final class SceneRenderer {
         text.setGravity(textGravity(element.textAlign));
         int padding=px(element.padding);
         text.setPadding(padding,padding,padding,padding);
-        text.setBackground(roundRect(element.backgroundColor,element.cornerRadius));
+        String fill=element.subtitle!=null&&"transparent".equals(element.backgroundColor)?"#00000000":element.backgroundColor;
+        text.setBackground(roundRect(fill,element.cornerRadius));
         return text;
+    }
+
+    /** Measure and bound a customized TEXT frame locally before attaching it to the overlay. */
+    private void applySubtitleFrame(TextView view,OverlayManifest.Element element) {
+        SubtitleStyle style=element.subtitle;
+        Typeface inter=context.getResources().getFont(R.font.scenevibe_inter);
+        view.setTypeface(inter==null?Typeface.DEFAULT:inter,style.italic?Typeface.ITALIC:Typeface.NORMAL);
+        view.setGravity(Gravity.TOP|Gravity.START);
+        view.setIncludeFontPadding(false);
+        view.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        view.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
+        int surfaceWidth=Math.round(OverlayManifest.CANVAS_WIDTH*scaleX);
+        int surfaceHeight=Math.round(OverlayManifest.CANVAS_HEIGHT*scaleY);
+        int width=Math.max(1,Math.min(surfaceWidth-2*SubtitleStyle.origin(surfaceWidth,0,0),
+                Math.round(SubtitleStyle.width(element.text)*scaleX)));
+        int maxHeight=Math.max(1,surfaceHeight-2*SubtitleStyle.origin(surfaceHeight,0,0));
+        int widthSpec=View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY);
+        int low=8, high=style.size;
+        while(low<high) {
+            int candidate=(low+high+1)/2;
+            if(measureSubtitle(view,widthSpec,candidate)<=maxHeight)low=candidate;
+            else high=candidate-1;
+        }
+        int height=Math.max(1,Math.min(maxHeight,measureSubtitle(view,widthSpec,low)));
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setMaxHeight(height);
+        FrameLayout.LayoutParams frame=new FrameLayout.LayoutParams(width,height,Gravity.TOP|Gravity.LEFT);
+        frame.leftMargin=SubtitleStyle.origin(surfaceWidth,width,style.x);
+        frame.topMargin=SubtitleStyle.origin(surfaceHeight,height,style.y);
+        view.setLayoutParams(frame);
+    }
+
+    /** Use the chosen font size, or the largest that can fit all wrapped lines on screen. */
+    private int measureSubtitle(TextView view,int widthSpec,int size) {
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX,size*scaleY);
+        view.setLineHeight(Math.max(1,Math.round(size*scaleY*1.2f)));
+        view.measure(widthSpec,View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+        return view.getMeasuredHeight();
     }
 
     /** Render an image only from the caller-provided local asset cache. */
