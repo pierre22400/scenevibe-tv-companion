@@ -19,6 +19,11 @@ def prototype005Rollback = providers.gradleProperty("scenevibePrototype005Rollba
 def stabilization005a = providers.gradleProperty("scenevibeStabilization005a").orElse("false").get() == "true"
 // La v48 conserve le profil de livraison v46 et incrémente sa version.
 def trackResend001 = providers.gradleProperty("scenevibeTrackResend001").orElse("false").get() == "true"
+// Le profil v49 prolonge exactement l'identité et les origines de la v48 M5.
+def textRendering001 = providers.gradleProperty("scenevibeTextRendering001").orElse("false").get() == "true"
+if (textRendering001 && !trackResend001) {
+    throw new GradleException("SceneVibe TEXT 001 v49 requires the v48 M5 profile")
+}
 if (trackResend001 && !stabilization005a) {
     throw new GradleException("SceneVibe Track Resend v48 requires the 005-A release profile")
 }
@@ -325,6 +330,7 @@ android {
             if (publicAcquisition003) include "**/PublicAcquisitionRestartAndroidTest.java"
             include "**/Prototype005RollbackAndroidTest.java", "**/Prototype005HostedAndroidTest.java"
             if (stabilization005a) include "**/Prototype005aAndroidTest.java"
+            if (textRendering001) include "**/SubtitleStyleAndroidTest.java", "**/SubtitleQualificationFixture.java"
         } else if (providers.gradleProperty("scenevibeTvUxNativeQualification").orElse("false").get() == "true") {
             srcDir "src/test/java"
             setIncludes(["**/AdSyncAndroidTest.java", "**/AdSyncTestFixture.java", "**/TvUxAndroidTest.java"])
@@ -405,8 +411,8 @@ androidComponents {
                 output.versionName.set("0.8.2-event-driven-local-track-v44-qualification")
             }
             if (stabilization005a) {
-                output.versionCode.set(trackResend001 ? 48 : 46)
-                output.versionName.set(trackResend001
+                output.versionCode.set(textRendering001 ? 49 : trackResend001 ? 48 : 46)
+                output.versionName.set(textRendering001 ? "0.8.2-scenevibe-v49-text-rendering-001" : trackResend001
                         ? "0.8.2-scenevibe-v48-track-resend-001"
                         : "0.8.2-scenevibe-v46-stabilisation-005a")
             }
