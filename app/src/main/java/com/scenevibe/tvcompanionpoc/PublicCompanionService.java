@@ -75,6 +75,7 @@ public final class PublicCompanionService extends Service {
             return;
         }
         if (BuildConfig.STABILIZATION_005A && !TvFirst009TextServiceOwner.acceptsManualChoice(TvFirst009TextServiceOwner.manualChoiceEpoch())) return;
+        TvFirst009TextServiceOwner.clearPublicHandoffFailure();
         if (offer.scope() == TvEventChannel.Scope.STUDIO) {
             if (studio != null) {
                 if(!BuildConfig.STABILIZATION_005A) studio.chooseManual(offer.payload());
@@ -164,6 +165,14 @@ public final class PublicCompanionService extends Service {
         if(!BuildConfig.DEBUG || !BuildConfig.PUBLIC_AUTONOMOUS_001B || !BuildConfig.CLOUD_ORIGIN.isEmpty())throw new IllegalStateException("OWNED_DEBUG_FIXTURE_ONLY");
         ownedFixture=fixture;
     }
+    /** Banc isolé : remplace seulement la réponse de boîte, puis passe par les cartes et leurs vrais clics. */
+    static void offerOwnedManualInboxFixture(JSONObject response){
+        if(!BuildConfig.DEBUG || !BuildConfig.PUBLIC_ADMISSION_NATIVE_FIXTURE || !BuildConfig.MANUAL_INBOX_004C
+                || !BuildConfig.CLOUD_ORIGIN.isEmpty() || ownedFixture==null || manualService==null
+                || manualService.owner!=ownedFixture || Looper.myLooper()!=Looper.getMainLooper())
+            throw new IllegalStateException("OWNED_DEBUG_INBOX_ONLY");
+        manualOffers=Collections.unmodifiableList(manualService.collectOffers(Collections.singletonMap(TvEventChannel.Scope.VIEWER,response)));
+    }
     /** Expose seulement le code et l'état d'affichage du propriétaire public. */
     static PublicCompanionOwner current(){return current;}
     /** Lit les deux récepteurs sans confondre leurs générations ou prendre leur possession. */
@@ -210,6 +219,7 @@ public final class PublicCompanionService extends Service {
             return;
         }
         try {
+            TvFirst009TextServiceOwner.clearPublicHandoffFailure();
             inboxStatus="";
             context.startForegroundService(new Intent(context,PublicCompanionService.class).setAction(RESUME_ACQUIRED)
                     .putExtra(LOCAL_TRACK_COMMAND,command).putExtra(LOCAL_TRACK_EPOCH,TvFirst009TextServiceOwner.manualChoiceEpoch()));

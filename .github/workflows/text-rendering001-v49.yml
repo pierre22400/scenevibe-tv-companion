@@ -1,0 +1,98 @@
+# Qualifie la restitution publique jusqu'à la vraie fenêtre Android avant la signature M5.
+name: SceneVibe TEXT Rendering 001 · v51 M5
+on:
+  push:
+    branches: [work/scenevibe-text-rendering-001-beta]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: scenevibe-text-rendering-001-beta
+  cancel-in-progress: true
+jobs:
+  qualify-and-sign:
+    if: github.repository == 'pierre22400/scenevibe-tv-companion' && github.ref == 'refs/heads/work/scenevibe-text-rendering-001-beta'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SCENEVIBE_EVENT_004_GATEWAY: https://scenevibe-operator-disposable-git-work-scenevi-799196-archc-ode.vercel.app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Build, test and stage the exact unsigned v51
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+          source qualification/cloud-resource001b/profile.sh
+          mkdir -p "$RUNNER_TEMP/text001-proof"
+          common=(--no-daemon --max-workers=2 -PscenevibePublicAcquisition003=true -PscenevibePrototype005=true
+            -PscenevibeStabilization005a=true -PscenevibeTrackResend001=true -PscenevibeTextRendering001=true -PscenevibeTextOnlyFix=true
+            -PscenevibePublicAdmissionFix=true)
+          gradle "${common[@]}" testTvux002UnitTest --tests '*SubtitleStyleTest'             --tests '*PublicCatalogueCandidateTest' --tests '*OverlayManifestParserTest'
+          gradle "${common[@]}" -PscenevibeTvUx002NativeQualification=true -PscenevibePublicAdmissionNativeFixture=true assembleTvux002 assembleTvux002AndroidTest
+          cp app/build/outputs/apk/tvux002/app-tvux002.apk "$RUNNER_TEMP/text001-debug.apk"
+          cp app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk "$RUNNER_TEMP/text001-tests.apk"
+          gradle "${common[@]}" -PscenevibeQualificationUnsigned=true assembleTvux002
+          cp app/build/outputs/apk/tvux002/app-tvux002-unsigned.apk "$RUNNER_TEMP/text001-unsigned.apk"
+      - name: Enable the isolated AVD hardware acceleration
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 31
+          target: android-tv
+          profile: tv_1080p
+          arch: x86
+          disk-size: 2048M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 2048 -cores 2
+          script: bash qualification/text-rendering001/emulator.sh
+      - name: Sign only the qualified unsigned APK with the historical M5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCENEVIBE_ANDROID_KEYSTORE_BASE64: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_BASE64 }}
+          SCENEVIBE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEYSTORE_PASSWORD }}
+          SCENEVIBE_ANDROID_KEY_ALIAS: ${{ secrets.SCENEVIBE_ANDROID_KEY_ALIAS }}
+          SCENEVIBE_ANDROID_KEY_PASSWORD: ${{ secrets.SCENEVIBE_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="${ANDROID_HOME:?}/build-tools/34.0.0"
+          output="$RUNNER_TEMP/text001-proof"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          certificate=f908bf564ed97ba67e02b1ebc89eb0239cf980752587f55eb9ec0419791a2e9c
+          sed -n '/^verify()/,/^}/p; /^sign()/,/^}/p' qualification/viewer001c/sign.sh > "$tmp/m5-functions.sh"
+          source "$tmp/m5-functions.sh"
+          gh release download v48-m5 --repo "$GITHUB_REPOSITORY" --pattern 'scenevibe-companion-v48-m5.apk' --dir "$tmp"
+          verify "$tmp/scenevibe-companion-v48-m5.apk" 48
+          printf '%s' "${SCENEVIBE_ANDROID_KEYSTORE_BASE64:?}" | base64 -d > "$tmp/m5.jks"
+          apk="$output/scenevibe-companion-v51-m5.apk"
+          sign "$RUNNER_TEMP/text001-unsigned.apk" "$apk"
+          verify "$apk" 51
+          for version in 48 51; do
+            awk -F "'" '/^uses-permission/ {print $2}' "$output/v$version-badging.txt" | sort -u > "$tmp/v$version-permissions.txt"
+            test -s "$tmp/v$version-permissions.txt"
+          done
+          diff -u "$tmp/v48-permissions.txt" "$tmp/v51-permissions.txt"
+          (cd "$output" && sha256sum scenevibe-companion-v51-m5.apk > SHA256SUMS)
+          printf 'Android %s\nCI %s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$output/provenance.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: scenevibe-companion-v51-m5
+          path: ${{ runner.temp }}/text001-proof/
+          retention-days: 30
+          if-no-files-found: warn

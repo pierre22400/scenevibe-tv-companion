@@ -72,6 +72,31 @@ final class PublicCompanionOwner implements AutoCloseable {
     private PublicLibraryEntry cachedEntry, pendingEntry;
     private long libraryCheckedAt = -1L;
 
+    /** Translate failures to a closed vocabulary. Never log exception text, URLs, IDs or payloads. */
+    static String downloadFailureCode(Exception failure) {
+        String message=failure.getMessage();
+        if(message!=null)switch(message) {
+            case "TEXT_ONLY_RESOURCE_MISMATCH": case "RESOURCE_BUDGET": case "RESOURCE_BYTE_BUDGET":
+            case "PROFILE_BUDGET": case "PUBLIC_PACKAGE_INTEGRITY": case "SOURCE_DOCUMENT_INTEGRITY":
+            case "RESOURCE_MANIFEST_INTEGRITY": case "RESOURCE_MANIFEST_MISMATCH": case "REQUIREMENT_MISMATCH":
+            case "PUBLIC_RELEASE_MISMATCH": case "PUBLIC_SELECTION_MISMATCH": case "PUBLIC_SELECTION_UNAVAILABLE":
+            case "PUBLIC_PAIR_REQUIRED": case "PUBLIC_ACTIVE_SESSION": case "PUBLIC_CACHE_CORRUPT":
+            case "PUBLIC_MP3_INTEGRITY": case "MP3_INTEGRITY": case "AUDIO_RESOURCE_OR_OVERLAP_INVALID":
+            case "INVALID_SUBTITLE_STYLE": case "PUBLIC_PACKAGE_PROFILE": return message;
+            default: break;
+        }
+        if(failure instanceof TvCloudGate.Suspended)return "STANDBY";
+        if(failure instanceof SecurityException)return "PERMISSION_REFUSED";
+        if(failure instanceof org.json.JSONException)return "INVALID_JSON";
+        if(failure instanceof java.io.IOException)return "IO_FAILURE";
+        return "DOWNLOAD_REFUSED";
+    }
+
+    /** Emit at most one fixed-size message per failed acquisition, with no exception attached. */
+    private static void logDownloadFailure(boolean manual,Exception failure) {
+        android.util.Log.w("SceneVibePublic", (manual?"manual":"automatic")+" acquisition "+downloadFailureCode(failure));
+    }
+
     /** Compose le stockage réel et le transport HTTPS déjà configuré, sans compte humain. */
     PublicCompanionOwner(Context context) {
         this(context,identityState(context),new PublicCloudClient.Https(
@@ -123,7 +148,9 @@ final class PublicCompanionOwner implements AutoCloseable {
     private PublicCompanionOwner(Context context,TvFirst008State state,PublicCloudClient.Transport transport,boolean historical){
         if(!BuildConfig.PUBLIC_AUTONOMOUS_001B)throw new IllegalStateException("PUBLIC_VARIANT_DISABLED");
         this.context=context.getApplicationContext();this.state=state;this.client=new PublicCloudClient(state,transport);
-        this.manualClient=BuildConfig.MANUAL_INBOX_004C && !(BuildConfig.PROTOTYPE_005 && historical)
+        this.manualClient=BuildConfig.DEBUG && BuildConfig.PUBLIC_ADMISSION_NATIVE_FIXTURE
+                && BuildConfig.CLOUD_ORIGIN.isEmpty() && !(transport instanceof PublicCloudClient.Https) ? client
+                : BuildConfig.MANUAL_INBOX_004C && !(BuildConfig.PROTOTYPE_005 && historical)
                 ? new PublicCloudClient(state,new PublicCloudClient.Https(BuildConfig.EVENT_004_GATEWAY,historical,true)) : client;
         this.historical=historical;
         commandMetadata=historical?new TvFirst008State(context.getSharedPreferences("public001c_commands",Context.MODE_PRIVATE),
@@ -174,26 +201,36 @@ final class PublicCompanionOwner implements AutoCloseable {
         if (viewerPreferences==null) return;
         if(selectedCommand!=null && !selectedCommand.equals(ready.binding.command)) return;
         viewerPreferences.initialize(legacyPreferences);
-        boolean accepted=playAcquired(ready,explicit,epoch);
-        if(BuildConfig.STABILIZATION_005A && explicit)
-            status=accepted?"":"Track disponible sur cette TV · sélectionne-la à nouveau pour l’activer.";
+        if(explicit)android.util.Log.i("SceneVibePublic","event=PUBLIC_LOCAL_CACHE_VERIFIED");
+        String decision=playAcquired(ready,explicit,epoch);
+        if(BuildConfig.STABILIZATION_005A && explicit) reportActivation("Track disponible localement",decision);
     }
 
-    /** Arme seulement le cache choisi et retourne l'admission effective du service local. */
-    private boolean playAcquired(PublicMultimediaCache.Prepared ready, boolean explicit,long epoch) throws Exception {
-        return onMain(()->{
-            if(BuildConfig.STABILIZATION_005A && (!explicit || !TvFirst009TextServiceOwner.acceptsManualChoice(epoch)
-                    || !TvFirst009TextServiceOwner.manualLocalChoiceAvailable())) return false;
+    /** Arme seulement le cache choisi et conserve le motif de refus au retour du Looper. */
+    private String playAcquired(PublicMultimediaCache.Prepared ready, boolean explicit,long epoch) throws Exception {
+        return callOnMain(()->{
+            if(BuildConfig.STABILIZATION_005A && (!explicit || !TvFirst009TextServiceOwner.acceptsManualChoice(epoch)))
+                return "MANUAL_SELECTION_EXPIRED";
+            if(BuildConfig.STABILIZATION_005A && !TvFirst009TextServiceOwner.manualLocalChoiceAvailable())return "SESSION_BUSY";
             android.content.SharedPreferences playback=context.getSharedPreferences("public001d_playback",0);
             if (explicit && ready.binding.command.equals(playback.getString("stoppedCommand",""))
-                    && !playback.edit().remove("stoppedCommand").remove("stoppedVersion").commit()) return false;
-            if (ready.binding.command.equals(playback.getString("stoppedCommand",""))
-                    || !(viewerPreferences.text() || viewerPreferences.audio())
-                    || !hasEffectPermissions() || !BuildConfig.STABILIZATION_005A && (TvFirst009TextServiceOwner.publicCommand()!=null
-                    || BuildConfig.MANUAL_INBOX_004C && TvFirst009TextServiceOwner.controlBusy())) return false;
-            return TvFirst009TextServiceOwner.requestPublicStart(context,
+                    && !playback.edit().remove("stoppedCommand").remove("stoppedVersion").commit()) return "LOCAL_PREFERENCE_WRITE_FAILED";
+            if (ready.binding.command.equals(playback.getString("stoppedCommand","")))return "USER_STOPPED";
+            if (!(viewerPreferences.text() || viewerPreferences.audio()))return "TEXT_AUDIO_DISABLED";
+            if (!BuildConfig.STABILIZATION_005A && (TvFirst009TextServiceOwner.publicCommand()!=null
+                    || BuildConfig.MANUAL_INBOX_004C && TvFirst009TextServiceOwner.controlBusy()))return "SESSION_BUSY";
+            return TvFirst009TextServiceOwner.requestPublicStartResult(context,
                     new PublicRuntimeReference(ready,viewerPreferences,acquisition),BuildConfig.STABILIZATION_005A && explicit);
-        });
+        },"PUBLIC_OWNER_UNAVAILABLE");
+    }
+
+    /** Distingue cache vérifié, demande d'activation et refus sans exposer l'exception ni la Track. */
+    private void reportActivation(String cacheState,String refusal) {
+        if(refusal.isEmpty())status=cacheState;
+        else{
+            status=cacheState+" · Activation refusée · "+refusal;
+            android.util.Log.w("SceneVibePublic","event=PUBLIC_ACTIVATION_REFUSED stage=owner code="+refusal);
+        }
     }
 
     /** Télécharge uniquement la commande sélectionnée au D-pad et ouvre la restitution après le vrai reçu. */
@@ -230,10 +267,15 @@ final class PublicCompanionOwner implements AutoCloseable {
                 observeAcquired(ready);
                 available=true;
                 viewerPreferences.initialize(null);
-                status = playAcquired(ready,true,epoch)
-                        ? (BuildConfig.STABILIZATION_005A?"":"Track sélectionnée · attente du média compatible.")
-                        : "Track vérifiée et disponible dans les Tracks locales.";
-            } catch (Exception unavailable) { status="Envoi indisponible · actualise la boîte et réessaie."; }
+                boolean downloaded="requested".equals(admitted.getString("state"));
+                android.util.Log.i("SceneVibePublic",downloaded?"event=PUBLIC_CACHE_RECEIPT_CONFIRMED":"event=PUBLIC_LOCAL_CACHE_VERIFIED");
+                String cacheState=downloaded?"Track téléchargée · disponible localement":"Track disponible localement";
+                try { reportActivation(cacheState,playAcquired(ready,true,epoch)); }
+                catch (Exception unavailable) { reportActivation(cacheState,"PUBLIC_ACTIVATION_UNAVAILABLE"); }
+            } catch (Exception unavailable) {
+                logDownloadFailure(true,unavailable);
+                status="Envoi indisponible · actualise la boîte et réessaie.";
+            }
             finally {
                 if(progress!=null)progress.finish(available);
                 main.post(completed);
@@ -255,7 +297,10 @@ final class PublicCompanionOwner implements AutoCloseable {
         if(acquisition==null || closed) return;
         worker.execute(()->{
             try {restoreLocalAcquisition(true,command,epoch);}
-            catch(Exception unavailable){status="Track locale indisponible · vérifie la Track et réessaie.";}
+            catch(Exception unavailable){
+                logDownloadFailure(true,unavailable);
+                status="Track locale indisponible · vérifie la Track et réessaie.";
+            }
             finally {main.post(completed);}
         });
     }
@@ -647,6 +692,7 @@ final class PublicCompanionOwner implements AutoCloseable {
                         return;
                     }
                 }
+                logDownloadFailure(false,refused);
                 if(cacheRefused(refused))observePending(binding,PublicLibraryEntry.State.UNAVAILABLE);
                 // Un ensemble installé peut déjà avoir un reçu Cloud dont la réponse s'est perdue.
                 if(!automatic && (acquisition==null || !cache.matches(binding)))
@@ -876,8 +922,9 @@ final class PublicCompanionOwner implements AutoCloseable {
                 TvFirst009TextServiceOwner.setMultimediaAudioEnabled(audio);
             }
             if(live==null){
-                if(TvFirst009TextServiceOwner.requestPublicStart(context,reference))followUp=true;
-                else status="En attente des permissions Android nécessaires.";
+                String decision=TvFirst009TextServiceOwner.requestPublicStartResult(context,reference,false);
+                if(decision.isEmpty())followUp=true;
+                else reportActivation("Track disponible localement",decision);
                 return false;
             }
             return prepared.binding.command.equals(live) && TvFirst009TextServiceOwner.multimediaTextEnabled()==text && TvFirst009TextServiceOwner.multimediaAudioEnabled()==audio;
@@ -886,10 +933,22 @@ final class PublicCompanionOwner implements AutoCloseable {
 
     /** Exécute une mutation bornée sur le vrai Looper, sans action tardive après timeout. */
     private boolean onMain(java.util.function.BooleanSupplier action) throws Exception {
-        if(Looper.myLooper()==Looper.getMainLooper())return action.getAsBoolean();
-        CountDownLatch done=new CountDownLatch(1);boolean[] value={false};java.util.concurrent.atomic.AtomicBoolean live=new java.util.concurrent.atomic.AtomicBoolean(true);
-        main.post(()->{try{if(live.get() && !closed)value[0]=action.getAsBoolean();}finally{done.countDown();}});
-        if(!done.await(5,TimeUnit.SECONDS)){live.set(false);throw new IllegalStateException("PUBLIC_UI_TIMEOUT");}return value[0];
+        return callOnMain(action::getAsBoolean,false);
+    }
+
+    /** Transmet une valeur technique du Looper sans démarrer une action déjà expirée. */
+    private <T> T callOnMain(java.util.function.Supplier<T> action,T fallback) throws Exception {
+        if(Looper.myLooper()==Looper.getMainLooper())return action.get();
+        CountDownLatch done=new CountDownLatch(1);
+        var value=new java.util.concurrent.atomic.AtomicReference<>(fallback);
+        var failure=new java.util.concurrent.atomic.AtomicReference<RuntimeException>();
+        var live=new java.util.concurrent.atomic.AtomicBoolean(true);
+        main.post(()->{try{if(live.get() && !closed)value.set(action.get());}
+            catch(RuntimeException refused){failure.set(refused);}
+            finally{done.countDown();}});
+        if(!done.await(5,TimeUnit.SECONDS)){live.set(false);throw new IllegalStateException("PUBLIC_UI_TIMEOUT");}
+        if(failure.get()!=null)throw failure.get();
+        return value.get();
     }
     /** Invalide les callbacks de ce seul propriétaire, en laissant tous les fichiers de cache. */
     @Override public void close(){closed=true;worker.shutdownNow();}

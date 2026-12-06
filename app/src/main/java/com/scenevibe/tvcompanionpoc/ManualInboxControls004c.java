@@ -139,12 +139,15 @@ final class ManualInboxControls004c {
         String title=TvFirst009TextServiceOwner.selectedTrackTitle();
         String deactivated=TvFirst009TextServiceOwner.manualDeactivatedTitle();
         String suspended=TvFirst009TextServiceOwner.manualSuspendedTitle();
+        String refusal=TvFirst009TextServiceOwner.publicHandoffFailure();
         boolean active=!title.isEmpty();
         stop.setEnabled(active && !"STOP_REQUESTED".equals(TvFirst009TextServiceOwner.status().code));
         set(pendingAdvice,active?"Pour télécharger une track, appuyer sur le bouton “Désactiver temporairement la track active” puis sélectionner la track cible.":
                 "Pour télécharger une Track, sélectionner la Track souhaitée.");
         String state=!suspended.isEmpty()?"Track à réactiver · "+suspended
-                : active?"Track active · "+title+"\n"+FILM_READY
+                : active?"Track active · "+title+"\n"+TvFirst009TextServiceOwner.multimediaAvailability()
+                    +(TvFirst009TextServiceOwner.status().positionMs<0?"\n"+FILM_READY:"")
+                : !refusal.isEmpty()?"Activation refusée · "+refusal
                 : !deactivated.isEmpty()?"Track désactivée · "+deactivated:"";
         set(trackStatus,state);
     }
@@ -158,7 +161,7 @@ final class ManualInboxControls004c {
             case PREPARING -> "Préparation du téléchargement…";
             case DOWNLOADING -> "Votre track sélectionnée est en cours de téléchargement…";
             case VERIFYING -> "Vérification de la Track";
-            case READY -> "Track prête";
+            case READY -> "Track vérifiée · disponible localement";
             case FAILED -> "Téléchargement en échec · sélectionne de nouveau la Track pour réessayer.";
         };
         boolean visible=transfer.stage()==ManualTrackDownload005a.Stage.DOWNLOADING

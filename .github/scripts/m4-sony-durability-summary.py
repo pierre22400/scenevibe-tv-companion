@@ -39,8 +39,15 @@ def summarize(directory, sdk):
             phases.append(int(pid.group(1)))
         if phases[0] == phases[1]:
             raise ValueError('A process-local view survived the reload')
+        exit_probes = (directory / f'{build}-{name}-process-exit.log').read_text().splitlines()
+        if not 1 <= len(exit_probes) <= 26:
+            raise ValueError('Missing or unbounded process-exit probe')
+        for attempt, observed in enumerate(exit_probes, 1):
+            state = 'absent' if attempt == len(exit_probes) else f'present:{phases[0]}'
+            if observed != f'attempt={attempt} seed={phases[0]} observed={state}':
+                raise ValueError('Process-exit proof disagrees with the seed PID or final absence')
         results.append({'build': build, 'scenario': name, 'result': 'PASS',
-                        'seedPid': phases[0], 'reloadPid': phases[1]})
+                        'seedPid': phases[0], 'reloadPid': phases[1], 'exitProbes': len(exit_probes)})
     if len(list(directory.glob('*.txt'))) != 2 * len(expected):
         raise ValueError('Unexpected native result inventory')
     summary = {'sdk': int(sdk), 'baselineHead': '824339de562c0de8542f4c1b2a22266832c8abef',

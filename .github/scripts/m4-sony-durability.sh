@@ -22,16 +22,61 @@ invoke() {
   fi
 }
 
+# Require affirmative absence from the device. An ADB error cannot impersonate pidof's no-match result.
+target_pid() {
+  local result
+  result="$(timeout 5s adb shell 'pids=$(pidof com.scenevibe.tvcompanionpoc); status=$?;
+    case "$status" in
+      0) printf "present:%s\n" "$pids" ;;
+      1) test -z "$pids" && printf "absent\n" ;;
+      *) exit "$status" ;;
+    esac')" || return 1
+  result="${result//$'\r'/}"
+  if [[ "$result" = absent || "$result" =~ ^present:[0-9]+([[:space:]][0-9]+)*$ ]]; then
+    printf '%s\n' "$result"
+  else
+    printf 'FAIL: invalid device process probe\n' >&2
+    return 1
+  fi
+}
+
+# Wait for process exit after ActivityManager accepts force-stop. Never start reload while it is alive.
+await_exit() {
+  local seed="$1" log="$2" attempt observed
+  for ((attempt=1; attempt<=26; attempt++)); do
+    if ! observed="$(target_pid)"; then
+      printf 'FAIL: device process probe unavailable\n' | tee -a "$log"
+      return 1
+    fi
+    printf 'attempt=%s seed=%s observed=%s\n' "$attempt" "$seed" "$observed" >> "$log"
+    case "$observed" in
+      absent)
+        if ((attempt>1)); then
+          printf 'Observed seed PID %s exit after the first force-stop probe (%s probes)\n' "$seed" "$attempt"
+        fi
+        return 0 ;;
+      "present:$seed") ;;
+      *)
+        printf 'FAIL: unexpected target PID after force-stop (%s, seed=%s)\n' "$observed" "$seed" | tee -a "$log"
+        return 1 ;;
+    esac
+    if ((attempt<26)); then sleep 0.2; fi
+  done
+  printf 'FAIL: target process survived force-stop (seed=%s)\n' "$seed" | tee -a "$log"
+  return 1
+}
+
 # Seed and reload in genuinely different Android processes; no Java/SharedPreferences/static view survives.
 scenario() {
   local build="$1" name="$2" first second
   invoke "$build" "$name" seed
   first="$(sed -n 's/^INSTRUMENTATION_RESULT: pid=//p' "$RESULTS/$build-$name-seed.txt")"
-  adb shell am force-stop "$APP_ID"
-  if adb shell pidof "$APP_ID" > /dev/null; then
-    echo "FAIL: target process survived force-stop"
+  if [[ ! "$first" =~ ^[1-9][0-9]*$ ]]; then
+    echo "FAIL: seed process identity is missing or invalid ($build / $name)"
     exit 1
   fi
+  adb shell am force-stop "$APP_ID"
+  await_exit "$first" "$RESULTS/$build-$name-process-exit.log"
   invoke "$build" "$name" reload
   second="$(sed -n 's/^INSTRUMENTATION_RESULT: pid=//p' "$RESULTS/$build-$name-reload.txt")"
   if [[ ! "$first" =~ ^[0-9]+$ || ! "$second" =~ ^[0-9]+$ || "$first" = "$second" ]]; then

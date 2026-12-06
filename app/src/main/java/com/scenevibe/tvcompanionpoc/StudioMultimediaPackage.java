@@ -25,7 +25,8 @@ import java.util.zip.ZipInputStream;
  * Read-only adapter for the ZIP exported by the saved Studio project.
  * The editorial document remains scenevibe.multimedia-track draft.1; this class
  * adds no Cloud authority. All files are checked before a calendar is exposed.
- * Original TEXT scenes feed the existing M5 regie/SceneRenderer unchanged.
+ * Original TEXT scenes feed the existing M5 regie/SceneRenderer unchanged
+ * unless their verified snapshot supplies an optional TEXT 001 style.
  */
 final class StudioMultimediaPackage {
     /** Display the immutable verified package title without exposing its mutable JSON document. */
@@ -150,6 +151,7 @@ final class StudioMultimediaPackage {
         require(events.length()>0 && events.length()<=256,"EVENT_BUDGET");
         List<SceneEvent> calendar=new ArrayList<>(); Map<String,AudioEvent> audio=new LinkedHashMap<>();
         Set<String> textIds=new HashSet<>(), eventIds=new HashSet<>(), used=new HashSet<>(), eventTypes=new HashSet<>();
+        Map<String,SubtitleStyle> styles=new HashMap<>();
         long previous=-1, audioEnd=-1;
         for(int i=0;i<events.length();i++) {
             JSONObject event=events.getJSONObject(i); String id=event.getString("id"), type=event.getString("type");
@@ -159,6 +161,8 @@ final class StudioMultimediaPackage {
                 JSONObject expected=originals.get(id);
                 require(expected!=null && integer(expected,"startMs")==start && integer(expected,"durationMs")==duration
                         && expected.getString("text").equals(event.getJSONObject("content").getString("text")),"ORIGINAL_TEXT_CHANGED");
+                SubtitleStyle style=SubtitleStyle.read(event.optJSONObject("presentation"));
+                if(style!=null)styles.put(id,style);
                 textIds.add(id); calendar.add(new SceneEvent(id,start,duration));
             } else if("AUDIO".equals(type)) {
                 String resourceId=event.getString("resourceId"); double gain=event.getJSONObject("presentation").getDouble("gain");
@@ -171,7 +175,7 @@ final class StudioMultimediaPackage {
         require(textIds.equals(originals.keySet()) && used.equals(payloads.keySet()),"INCOMPLETE_TEXT_OR_AUDIO");
         require(stringSet(requirements.getJSONArray("eventTypes")).equals(eventTypes)
                 && stringSet(requirements.getJSONArray("audioMimes")).equals(audio.isEmpty()?Collections.emptySet():Collections.singleton("audio/mpeg")),"REQUIREMENT_MISMATCH");
-        return new StudioMultimediaPackage(track,sha256(trackBytes),new MediaCalendar(calendar,true),original,audio,payloads);
+        return new StudioMultimediaPackage(track,sha256(trackBytes),new MediaCalendar(calendar,true),SubtitleStyle.project(original,styles),audio,payloads);
     }
 
     /** Validate the exact supported profile; no STOP_ON_PAUSE substitution is allowed. */

@@ -42,6 +42,11 @@ final class MultimediaDeliveryProfile {
 
     /** Parse bounded strict UTF-8, refusing extra fields and all implied rendering authority. */
     MultimediaDeliveryProfile(byte[] data) throws Exception {
+        this(data, false);
+    }
+
+    /** Public authority comes only from the verified catalogue adapter, not an identifier in JSON. */
+    MultimediaDeliveryProfile(byte[] data, boolean publicCatalogue) throws Exception {
         require(data!=null && data.length>0 && data.length<=MAX_PROFILE,"PROFILE_BUDGET");encoded=data.clone();packageSha256=hash(encoded);
         JSONObject object=new JSONObject(TvFirst008Wire.utf8(encoded));
         closed(object,"type","version","identity","preparationId","preparedPackageSha256","decisionId","trackBase64","runtimeBase64","runtimeSha256","manifestBase64","manifestSha256","resourceManifestBase64","mediaAdmissionAuthorized");
@@ -57,13 +62,31 @@ final class MultimediaDeliveryProfile {
         require(identity.get("trackId").equals(track.get("trackId")) && integer(identity,"editorialRevision",1,Long.MAX_VALUE)==integer(track,"revision",1,Long.MAX_VALUE),"EDITORIAL_IDENTITY_MISMATCH");
         resourceManifestBytes=base64(object,"resourceManifestBase64",MAX_PROFILE);
         require(hash(resourceManifestBytes).equals(digest(identity.get("resourceManifestSha256"))),"RESOURCE_MANIFEST_INTEGRITY");
-        JSONArray rows=new JSONArray(TvFirst008Wire.utf8(resourceManifestBytes));require((rows.length()>0 || studioPrivate()) && rows.length()<=256,"RESOURCE_BUDGET");
+        JSONArray rows=new JSONArray(TvFirst008Wire.utf8(resourceManifestBytes));
+        require(rows.length()<=256,"RESOURCE_BUDGET");
+        if(rows.length()==0){
+            require(publicCatalogue || studioPrivate(),"RESOURCE_BUDGET");
+            requireTextOnly(track);
+        }
         List<Resource> checked=new ArrayList<>();Set<String> ids=new HashSet<>();long total=0;String previous="";
         for(int index=0;index<rows.length();index++) {
             Resource row=new Resource(rows.getJSONObject(index));require(ids.add(row.id) && row.id.compareTo(previous)>0,"RESOURCE_ORDER_OR_DUPLICATE");previous=row.id;
             total+=row.byteLength;require(total<=250L*1024*1024,"RESOURCE_BYTE_BUDGET");checked.add(row);
         }
         resources=Collections.unmodifiableList(checked);
+    }
+
+    /** Refuse an incomplete AUDIO publication before the downloader can stage or acknowledge it. */
+    private static void requireTextOnly(JSONObject track) throws Exception {
+        JSONObject requirements=track.getJSONObject("requirements");
+        JSONArray types=requirements.getJSONArray("eventTypes");
+        JSONArray events=track.getJSONArray("events");
+        require(types.length()==1 && "TEXT".equals(types.get(0)) && events.length()>0 && events.length()<=256
+                && requirements.getJSONArray("audioMimes").length()==0
+                && requirements.getJSONArray("imageMimes").length()==0
+                && track.getJSONArray("resources").length()==0,"TEXT_ONLY_RESOURCE_MISMATCH");
+        for(int i=0;i<events.length();i++)
+            require("TEXT".equals(events.getJSONObject(i).get("type")),"TEXT_ONLY_RESOURCE_MISMATCH");
     }
 
     /** Recognize the explicitly configured Q2 source namespace, never a title. */

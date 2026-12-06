@@ -33,20 +33,32 @@ final class CloudMultimediaAdmission {
         this.reference=null;this.publicReference=reference;this.identity=identity;this.strictIdentity=true;
     }
 
-    /** Admission publique automatique après code TV : cache et programme exacts restent obligatoires. */
-    static CloudMultimediaAdmission admitPublic(PublicRuntimeReference reference){
-        if(!BuildConfig.PUBLIC_AUTONOMOUS_001B || !BuildConfig.CLOUD_MULTIMEDIA_SERVICE || reference==null || !reference.current(SystemClock.elapsedRealtime()))return null;
+    /** Motif fermé et sans données du paquet ; le droit n'existe que dans une décision positive. */
+    record PublicDecision(CloudMultimediaAdmission admission,String refusal) {}
+
+    /** Admission publique après sélection : cache courant, TEXT vérifié et programme exact restent obligatoires. */
+    static PublicDecision admitPublic(PublicRuntimeReference reference){
+        if(!BuildConfig.PUBLIC_AUTONOMOUS_001B || !BuildConfig.CLOUD_MULTIMEDIA_SERVICE)
+            return new PublicDecision(null,"PUBLIC_ADMISSION_DISABLED");
+        if(reference==null)return new PublicDecision(null,"PUBLIC_REFERENCE_REQUIRED");
+        String invalid=reference.invalidReason(SystemClock.elapsedRealtime());
+        if(!invalid.isEmpty())return new PublicDecision(null,invalid);
         try{
             PublicMultimediaCache.Prepared prepared=reference.prepared;
             JSONObject track=new JSONObject(TvFirst008Wire.utf8(prepared.profile.trackBytes));
-            if(!prepared.binding.track.equals(track.getString("trackId")) || prepared.track.audio.isEmpty()
-                    || prepared.track.calendar.events().size()<=prepared.track.audio.size())return null;
+            if(!prepared.binding.track.equals(track.getString("trackId")))
+                return new PublicDecision(null,"PUBLIC_TRACK_IDENTITY_MISMATCH");
+            // Le paquet vérifie déjà que chaque scène correspond à un événement TEXT
+            // du calendrier. Le droit d'afficher ce TEXT ne dépend d'aucune piste AUDIO.
+            if(prepared.track.originalManifest.scenes.isEmpty())
+                return new PublicDecision(null,"PUBLIC_TEXT_REQUIRED");
             ScheduledTrack identity=TrackParser.parse(new JSONObject(TvFirst008Wire.utf8(prepared.profile.runtimeBytes)),
                     media->{throw new TrackParser.Invalid("TEXT_ONLY_SOURCE","Unexpected source media");},BuildConfig.MEDIA_UNIVERSAL);
-            if(!"prime_video".equals(identity.mediaIdentity.platform) || !"com.amazon.amazonvideo.livingroom".equals(identity.targetPackage))return null;
+            if(!"prime_video".equals(identity.mediaIdentity.platform) || !"com.amazon.amazonvideo.livingroom".equals(identity.targetPackage))
+                return new PublicDecision(null,"PUBLIC_MEDIA_PROFILE_MISMATCH");
             if(ownedMediaSessionFixture)identity=new ScheduledTrack(identity.trackId,BuildConfig.APPLICATION_ID,identity.mediaIdentity,identity.comments,identity.pauseFreezesDisplay);
-            return new CloudMultimediaAdmission(reference,identity);
-        }catch(Exception refused){return null;}
+            return new PublicDecision(new CloudMultimediaAdmission(reference,identity),"");
+        }catch(Exception refused){return new PublicDecision(null,"PUBLIC_RUNTIME_INVALID");}
     }
 
     /** Réutilise le matcher privé ; le public refuse en plus un mediaId absent ou contradictoire. */
