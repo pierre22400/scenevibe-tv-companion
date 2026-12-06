@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.text.LineBreaker;
 import android.provider.Settings;
 import android.text.Layout;
 import android.text.TextUtils;
@@ -231,7 +232,7 @@ final class SceneRenderer {
         view.setTypeface(inter==null?Typeface.DEFAULT:inter,style.italic?Typeface.ITALIC:Typeface.NORMAL);
         view.setGravity(Gravity.TOP|Gravity.START);
         view.setIncludeFontPadding(false);
-        view.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        view.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE);
         view.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
         int surfaceWidth=Math.round(OverlayManifest.CANVAS_WIDTH*scaleX);
         int surfaceHeight=Math.round(OverlayManifest.CANVAS_HEIGHT*scaleY);
