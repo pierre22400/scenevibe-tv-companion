@@ -42,12 +42,14 @@ final class TvFirst009TextServiceOwner {
     private static Status latest=new Status("STOPPED",-1,false,0,-1);
     private static final ManualTrackActivation005a manualActivation=new ManualTrackActivation005a();
     private static String deactivatingTitle="", deactivatedTitle="", suspendedTitle="", suspendedPublicCommand="";
+    private static String publicHandoffFailure="";
     private final OverlayService service;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final long owner=++nextOwner;
     private TvFirst009TextSession session;
     private CloudMultimediaSession multimedia;
     private boolean foreground,closing;
+    private boolean publicHandoff;
     private Runnable watch;
     private CompanionControlPanel controlPanel;
     private static Context preferenceContext;
@@ -291,18 +293,34 @@ final class TvFirst009TextServiceOwner {
 
     /** Autorise le remplacement d'un jeton retiré pour le seul choix local explicite. */
     static synchronized boolean requestPublicStart(Context context,PublicRuntimeReference reference,boolean explicit) {
-        if(studioCacheSwitch)return false;
-        if(!BuildConfig.PUBLIC_AUTONOMOUS_001B || Looper.myLooper()!=Looper.getMainLooper()
-                || (explicit? !manualLocalChoiceAvailable() : controlBusy()))return false;
-        if(BuildConfig.STABILIZATION_005A && !acceptsManualChoice(manualChoiceEpoch()))return false;
-        if(!Settings.canDrawOverlays(context) || !NotificationAccess.isGranted(context)){record("PERMISSION_REQUIRED",-1,false);return false;}
-        CloudMultimediaAdmission admitted=CloudMultimediaAdmission.admitPublic(reference);
-        if(admitted==null){record("CLOUD_SOURCE_ADMISSION_BLOCKED",-1,false);return false;}
-        if(explicit)replaceRetiredManualSelection();
-        Pending request=new Pending(admitted);pending=request;record("START_REQUESTED",-1,false);
-        try{context.startForegroundService(new Intent(context,OverlayService.class).setAction(MULTIMEDIA_START).putExtra(EXTRA,request.nonce));return true;}
-        catch(RuntimeException refused){pending=null;record("SERVICE_START_FAILED",-1,false);return false;}
+        return requestPublicStartResult(context,reference,explicit).isEmpty();
     }
+
+    /** Renvoie un motif technique fermé, ou la chaîne vide quand le service a été demandé. */
+    static synchronized String requestPublicStartResult(Context context,PublicRuntimeReference reference,boolean explicit) {
+        if(studioCacheSwitch)return "STUDIO_CACHE_SWITCH";
+        if(!BuildConfig.PUBLIC_AUTONOMOUS_001B || Looper.myLooper()!=Looper.getMainLooper())return "PUBLIC_OWNER_UNAVAILABLE";
+        if(explicit? !manualLocalChoiceAvailable() : controlBusy())return "SESSION_BUSY";
+        if(BuildConfig.STABILIZATION_005A && !acceptsManualChoice(manualChoiceEpoch()))return "MANUAL_SELECTION_EXPIRED";
+        if(!Settings.canDrawOverlays(context) || !NotificationAccess.isGranted(context)){
+            record("PERMISSION_REQUIRED",-1,false);
+            return Settings.canDrawOverlays(context)?"MEDIA_PERMISSION_REQUIRED":"OVERLAY_PERMISSION_REQUIRED";
+        }
+        var decision=CloudMultimediaAdmission.admitPublic(reference);
+        if(decision.admission()==null){record("CLOUD_SOURCE_ADMISSION_BLOCKED",-1,false);return decision.refusal();}
+        Log.i("SceneVibePublic","event=PUBLIC_ADMISSION_ACCEPTED");
+        if(explicit)replaceRetiredManualSelection();
+        publicHandoffFailure="";
+        Pending request=new Pending(decision.admission());pending=request;record("START_REQUESTED",-1,false);
+        try{context.startForegroundService(new Intent(context,OverlayService.class).setAction(MULTIMEDIA_START).putExtra(EXTRA,request.nonce));return "";}
+        catch(RuntimeException refused){pending=null;record("SERVICE_START_FAILED",-1,false);return "SERVICE_START_FAILED";}
+    }
+
+    /** Expose le refus asynchrone du seul démarrage public réellement accepté. */
+    static String publicHandoffFailure(){return publicHandoffFailure;}
+
+    /** Réinitialise l'échec affiché quand le spectateur sélectionne explicitement une autre ligne. */
+    static void clearPublicHandoffFailure(){publicHandoffFailure="";}
 
     /** Read the same requested switches from either surface; opening a view never resets them. */
     static boolean multimediaTextEnabled(){
@@ -680,7 +698,11 @@ final class TvFirst009TextServiceOwner {
                 notification=CompanionNotification.create(service,CHANNEL,panel,stop);
             }
             service.startForeground(NOTIFICATION,notification);foreground=true;
-        } catch (RuntimeException failed) { fail("FOREGROUND_SERVICE_FAILED"); }
+        } catch (RuntimeException failed) {
+            Pending request=pending;
+            publicHandoff=request!=null && request.multimedia!=null && request.multimedia.publicCommand()!=null;
+            fail("FOREGROUND_SERVICE_FAILED");
+        }
     }
 
     /** Reject null, boot, replacement, legacy, replayed and expired requests; never restore a permit from disk. */
@@ -723,10 +745,13 @@ final class TvFirst009TextServiceOwner {
             return Service.START_NOT_STICKY;
         }
         boolean multimediaRequest=BuildConfig.CLOUD_MULTIMEDIA_SERVICE && intent!=null && MULTIMEDIA_START.equals(intent.getAction());
+        Pending request=pending;
+        publicHandoff=multimediaRequest && request!=null && request.multimedia!=null
+                && request.multimedia.publicCommand()!=null && request.nonce.equals(intent.getStringExtra(EXTRA));
         if (!foreground || intent==null || (!START.equals(intent.getAction()) && !multimediaRequest) || session!=null || multimedia!=null) {
             fail("EXPLICIT_START_REQUIRED");return Service.START_NOT_STICKY;
         }
-        Pending request=pending;pending=null;
+        pending=null;
         if (request==null || !request.nonce.equals(intent.getStringExtra(EXTRA))
                 || SystemClock.elapsedRealtime()>=request.deadline
                 || (multimediaRequest?(request.multimedia==null || !request.multimedia.current()):
@@ -743,6 +768,7 @@ final class TvFirst009TextServiceOwner {
         else session=TvFirst009TextSession.openConfirmed(service,request.reference,
                     TvFirst009TextRuntime.Decision.OWNER_LOCAL_AD_FREE_QUALIFICATION,this::observed);
         if (session==null && multimedia==null) { fail("CACHE_OR_PERMISSION_UNAVAILABLE");return Service.START_NOT_STICKY; }
+        if(publicHandoff)Log.i("SceneVibePublic","event=PUBLIC_SERVICE_ACTIVE");
         if(BuildConfig.STABILIZATION_005A && multimedia!=null){
             deactivatedTitle="";suspendedTitle="";suspendedPublicCommand="";
         }
@@ -778,6 +804,10 @@ final class TvFirst009TextServiceOwner {
     /** A failed explicit request has no fallback to historical boot, Cloud, installation or renderer owners. */
     private void fail(String code) {
         pending=null;
+        if(publicHandoff){
+            publicHandoffFailure=code;
+            Log.w("SceneVibePublic","event=PUBLIC_ACTIVATION_REFUSED stage=service code="+code);
+        }
         if (liveOwner==0 || liveOwner==owner) record(code,-1,false);
         destroy();service.stopSelf();
     }

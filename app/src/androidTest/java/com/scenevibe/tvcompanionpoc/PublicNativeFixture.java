@@ -28,7 +28,7 @@ final class PublicNativeFixture implements PublicCloudClient.Transport {
     final String grantExpires=Instant.now().plusSeconds(86400).toString();
     boolean claimed,expired,revoked,corrupt,truncated,withdrawn;
     boolean automatic;
-    int audioRequests,cacheReceipts,armReceipts,claims;
+    volatile int audioRequests,cacheReceipts,armReceipts,claims,selectionRequests,packageRequests,validationRequests,totalRequests;
     JSONObject command;
     private PublicCompanionOwner owner;
 
@@ -78,6 +78,7 @@ final class PublicNativeFixture implements PublicCloudClient.Transport {
 
     /** Émule les contrats Cloud sans générer de compte humain ou de référence privée. */
     @Override public synchronized byte[] request(String action,JSONObject body,String bearer) throws Exception {
+        totalRequests++;
         if(action.equals("challenge")){
             challengeId=body.getString("challengeId");secret=body.getString("challengeSecret");code=String.format(java.util.Locale.ROOT,"%06d",100000+(claims*13+challengeId.hashCode()&0x7fffffff)%900000);
             return bytes(new JSONObject().put("profile",TvFirst008Wire.PROFILE).put("challengeId",challengeId).put("userCode",code).put("expiresAt",Instant.now().plusSeconds(120).toString()));
@@ -102,11 +103,13 @@ final class PublicNativeFixture implements PublicCloudClient.Transport {
         if(action.equals("validate-cache")){
             if(!publicIdentity.getString("trackId").equals(body.getString("trackId")) || !publicIdentity.getString("revisionId").equals(body.getString("revisionId"))
                     || !MultimediaDeliveryProfile.hash(profile).equals(body.getString("packageSha256")))throw new IllegalArgumentException("PUBLIC_BINDING_REFUSED");
+            validationRequests++;
             return bytes(new JSONObject().put("status","VALIDATED").put("deviceId",device).put("generation",generation).put("trackId",body.get("trackId"))
                     .put("revisionId",body.get("revisionId")).put("packageSha256",body.get("packageSha256")));
         }
         if(command==null || !command.getString("commandId").equals(body.optString("commandId")))throw new IllegalArgumentException("COMMAND_REFUSED");
-        if(action.equals("package"))return truncated?java.util.Arrays.copyOf(profile,profile.length/2):profile.clone();
+        if(action.equals("device-selection")){selectionRequests++;return bytes(command);}
+        if(action.equals("package")){packageRequests++;return truncated?java.util.Arrays.copyOf(profile,profile.length/2):profile.clone();}
         if(action.equals("device-preferences")){command.put("text",body.getBoolean("text")).put("audio",body.getBoolean("audio"));return bytes(new JSONObject(command.toString()));}
         if(action.equals("resource")){
             String hash=resourceIds.get(body.getString("resourceId"));if(hash==null)throw new IllegalArgumentException("RESOURCE_REFUSED");

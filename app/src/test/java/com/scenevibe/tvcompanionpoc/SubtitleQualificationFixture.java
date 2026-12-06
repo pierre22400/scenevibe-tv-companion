@@ -18,6 +18,16 @@ final class SubtitleQualificationFixture {
 
     /** Keep the same six TEXT windows and remove AUDIO events and declarations together. */
     static byte[] build(byte[] original, boolean styled, boolean audio) throws Exception {
+        return build(original,styled,audio,6,5000L,8000L,5000L);
+    }
+
+    /** Mirror zero-start consecutive TEXT windows without including any owner's editorial content. */
+    static byte[] publicConsecutiveText(byte[] original,int count,long duration) throws Exception {
+        return build(original,true,false,count,0L,duration,duration);
+    }
+
+    /** Seal the exact source, calendar and optional resource structure of a synthetic snapshot. */
+    private static byte[] build(byte[] original, boolean styled, boolean audio,int count,long begin,long spacing,long duration) throws Exception {
         JSONObject profile = new JSONObject(new String(original, StandardCharsets.UTF_8));
         JSONObject track = decode(profile, "trackBase64");
         JSONObject runtime = decode(profile, "runtimeBase64");
@@ -33,15 +43,15 @@ final class SubtitleQualificationFixture {
 
         JSONArray events=new JSONArray(), comments=new JSONArray(), scenes=new JSONArray();
         JSONObject first=manifest.getJSONArray("scenes").getJSONObject(0);
-        for (int i=0; i<6; i++) {
+        for (int i=0; i<count; i++) {
             String id="text:"+(i+1);
             String text=i==4?"Cette ligne passe à droite, même quand le texte doit revenir à la ligne. ".repeat(9).trim()
                     : new String[]{"Une lumière au fond du cadre", "La caméra observe sans intervenir", "Retour au style général",
                         "Un aparté sans fond", "", "Même position, avant la fin"}[i];
-            long at=5000L+i*8000L;
-            JSONObject identity=new JSONObject().put("id",id).put("startMs",at).put("durationMs",5000L);
+            long at=begin+i*spacing;
+            JSONObject identity=new JSONObject().put("id",id).put("startMs",at).put("durationMs",duration);
             comments.put(new JSONObject(identity.toString()).put("text",text));
-            JSONObject scene=new JSONObject(first.toString()).put("id",id).put("startMs",at).put("durationMs",5000L);
+            JSONObject scene=new JSONObject(first.toString()).put("id",id).put("startMs",at).put("durationMs",duration);
             scene.getJSONArray("elements").getJSONObject(0).put("id",id+":text").put("text",text);
             scenes.put(scene);
             JSONObject presentation=new JSONObject().put("style","COMMENT_CARD");

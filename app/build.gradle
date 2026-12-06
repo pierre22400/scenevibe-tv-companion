@@ -24,6 +24,14 @@ def textRendering001 = providers.gradleProperty("scenevibeTextRendering001").orE
 // v50 keeps the exact M5 profile and installation identity of v49.
 def textOnlyFix = providers.gradleProperty("scenevibeTextOnlyFix").orElse("false").get() == "true"
 if (textOnlyFix && !textRendering001) throw new GradleException("SceneVibe v50 requires the v49 M5 profile")
+// La v51 conserve le profil de livraison, le package Android et les données de la v50.
+def publicAdmissionFix = providers.gradleProperty("scenevibePublicAdmissionFix").orElse("false").get() == "true"
+def publicAdmissionNativeFixture = providers.gradleProperty("scenevibePublicAdmissionNativeFixture").orElse("false").get() == "true"
+if (publicAdmissionFix && !textOnlyFix) throw new GradleException("SceneVibe v51 requires the v50 M5 profile")
+if (publicAdmissionNativeFixture && (!publicAdmissionFix ||
+        providers.gradleProperty("scenevibeTvUx002NativeQualification").orElse("false").get() != "true" ||
+        providers.gradleProperty("scenevibeQualificationUnsigned").orElse("false").get() == "true"))
+    throw new GradleException("SceneVibe public admission fixture is debug instrumentation only")
 if (textRendering001 && !trackResend001) {
     throw new GradleException("SceneVibe TEXT 001 v49 requires the v48 M5 profile")
 }
@@ -136,6 +144,7 @@ android {
         buildConfigField "boolean", "CLOUD_RESOURCE_001B", "${resource001b}"
         buildConfigField "boolean", "EVENT_DRIVEN_002_LOCAL", "${eventDriven002Local}"
         buildConfigField "boolean", "PUBLIC_ACQUISITION_003", "${publicAcquisition003}"
+        buildConfigField "boolean", "PUBLIC_ADMISSION_NATIVE_FIXTURE", "${publicAdmissionNativeFixture}"
         buildConfigField "String", "EVENT_004_GATEWAY", '"'+event004Gateway+'"'
         buildConfigField "boolean", "MANUAL_INBOX_004C", "${manualInbox004c}"
         buildConfigField "boolean", "PROTOTYPE_005", "${prototype005}"
@@ -334,6 +343,7 @@ android {
             include "**/Prototype005RollbackAndroidTest.java", "**/Prototype005HostedAndroidTest.java"
             if (stabilization005a) include "**/Prototype005aAndroidTest.java"
             if (textRendering001) include "**/SubtitleStyleAndroidTest.java", "**/SubtitleQualificationFixture.java"
+            if (publicAdmissionNativeFixture) include "**/PublicTextOnlyAdmissionAndroidTest.java"
         } else if (providers.gradleProperty("scenevibeTvUxNativeQualification").orElse("false").get() == "true") {
             srcDir "src/test/java"
             setIncludes(["**/AdSyncAndroidTest.java", "**/AdSyncTestFixture.java", "**/TvUxAndroidTest.java"])
@@ -414,8 +424,8 @@ androidComponents {
                 output.versionName.set("0.8.2-event-driven-local-track-v44-qualification")
             }
             if (stabilization005a) {
-                output.versionCode.set(textOnlyFix ? 50 : textRendering001 ? 49 : trackResend001 ? 48 : 46)
-                output.versionName.set(textOnlyFix ? "0.8.2-scenevibe-v50-text-only-fix" : textRendering001 ? "0.8.2-scenevibe-v49-text-rendering-001" : trackResend001
+                output.versionCode.set(publicAdmissionFix ? 51 : textOnlyFix ? 50 : textRendering001 ? 49 : trackResend001 ? 48 : 46)
+                output.versionName.set(publicAdmissionFix ? "0.8.2-scenevibe-v51-public-text-admission" : textOnlyFix ? "0.8.2-scenevibe-v50-text-only-fix" : textRendering001 ? "0.8.2-scenevibe-v49-text-rendering-001" : trackResend001
                         ? "0.8.2-scenevibe-v48-track-resend-001"
                         : "0.8.2-scenevibe-v46-stabilisation-005a")
             }

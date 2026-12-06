@@ -1,5 +1,5 @@
-# Qualifie le moteur TEXT local avant de signer le candidat v50 avec la clé M5 existante.
-name: SceneVibe TEXT Rendering 001 · v50 M5
+# Qualifie la restitution publique jusqu'à la vraie fenêtre Android avant la signature M5.
+name: SceneVibe TEXT Rendering 001 · v51 M5
 on:
   push:
     branches: [work/scenevibe-text-rendering-001-beta]
@@ -29,16 +29,17 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-disabled: true
-      - name: Build, test and stage the exact unsigned v50
+      - name: Build, test and stage the exact unsigned v51
         run: |
           set -euo pipefail
           sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
           source qualification/cloud-resource001b/profile.sh
           mkdir -p "$RUNNER_TEMP/text001-proof"
           common=(--no-daemon --max-workers=2 -PscenevibePublicAcquisition003=true -PscenevibePrototype005=true
-            -PscenevibeStabilization005a=true -PscenevibeTrackResend001=true -PscenevibeTextRendering001=true -PscenevibeTextOnlyFix=true)
+            -PscenevibeStabilization005a=true -PscenevibeTrackResend001=true -PscenevibeTextRendering001=true -PscenevibeTextOnlyFix=true
+            -PscenevibePublicAdmissionFix=true)
           gradle "${common[@]}" testTvux002UnitTest --tests '*SubtitleStyleTest'             --tests '*PublicCatalogueCandidateTest' --tests '*OverlayManifestParserTest'
-          gradle "${common[@]}" -PscenevibeTvUx002NativeQualification=true assembleTvux002 assembleTvux002AndroidTest
+          gradle "${common[@]}" -PscenevibeTvUx002NativeQualification=true -PscenevibePublicAdmissionNativeFixture=true assembleTvux002 assembleTvux002AndroidTest
           cp app/build/outputs/apk/tvux002/app-tvux002.apk "$RUNNER_TEMP/text001-debug.apk"
           cp app/build/outputs/apk/androidTest/tvux002/app-tvux002-androidTest.apk "$RUNNER_TEMP/text001-tests.apk"
           gradle "${common[@]}" -PscenevibeQualificationUnsigned=true assembleTvux002
@@ -78,20 +79,20 @@ jobs:
           gh release download v48-m5 --repo "$GITHUB_REPOSITORY" --pattern 'scenevibe-companion-v48-m5.apk' --dir "$tmp"
           verify "$tmp/scenevibe-companion-v48-m5.apk" 48
           printf '%s' "${SCENEVIBE_ANDROID_KEYSTORE_BASE64:?}" | base64 -d > "$tmp/m5.jks"
-          apk="$output/scenevibe-companion-v50-m5.apk"
+          apk="$output/scenevibe-companion-v51-m5.apk"
           sign "$RUNNER_TEMP/text001-unsigned.apk" "$apk"
-          verify "$apk" 50
-          for version in 48 50; do
+          verify "$apk" 51
+          for version in 48 51; do
             awk -F "'" '/^uses-permission/ {print $2}' "$output/v$version-badging.txt" | sort -u > "$tmp/v$version-permissions.txt"
             test -s "$tmp/v$version-permissions.txt"
           done
-          diff -u "$tmp/v48-permissions.txt" "$tmp/v50-permissions.txt"
-          (cd "$output" && sha256sum scenevibe-companion-v50-m5.apk > SHA256SUMS)
+          diff -u "$tmp/v48-permissions.txt" "$tmp/v51-permissions.txt"
+          (cd "$output" && sha256sum scenevibe-companion-v51-m5.apk > SHA256SUMS)
           printf 'Android %s\nCI %s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$output/provenance.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: scenevibe-companion-v50-m5
+          name: scenevibe-companion-v51-m5
           path: ${{ runner.temp }}/text001-proof/
           retention-days: 30
           if-no-files-found: warn

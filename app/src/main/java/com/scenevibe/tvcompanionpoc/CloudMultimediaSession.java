@@ -578,8 +578,9 @@ final class CloudMultimediaSession {
             return "Autorisation Android indisponible";
         if(position>=0 && "RENDERER_PREFLIGHT".equals(refusal)){
             if(lastAdSample!=null && !lastAdSample.playing)return "Lecture en pause · commentaires gelés";
-            return textEnabled || audioEnabled?"Restitution synchronisée · en attente des repères du calendrier si nécessaire":
-                    "Lecture suivie · commentaires désactivés";
+            if(renderer.isWindowAttached() || nativeAudioPlaying())return "Restitution en cours";
+            return effectiveChannelsEnabled()?"Média compatible · en attente du prochain commentaire":
+                    "Lecture suivie · commentaires désactivés pour cette Track";
         }
         return switch(mediaHold) {
             case "MEDIA_RESELECT_REQUIRED" -> BuildConfig.STABILIZATION_005A
@@ -593,11 +594,20 @@ final class CloudMultimediaSession {
         };
     }
 
+    /** Ne présente pas un lecteur simplement préparé comme un commentaire restitué. */
+    private boolean nativeAudioPlaying(){return audio.state()==LocalAudioPort.State.STARTED;}
+
+    /** Un canal AUDIO activé sans événement AUDIO ne rend pas à lui seul une Track audible. */
+    private boolean effectiveChannelsEnabled(){
+        return textEnabled && !admission.track().originalManifest.scenes.isEmpty()
+                || audioEnabled && !admission.track().audio.isEmpty();
+    }
+
     /** Stable client vocabulary separates actual manual pause, waiting MEDIA and disabled channels. */
     String commentState(){if(!active)return "SERVICE_STOPPED";if(adSync.manuallySuspended())return "USER_PAUSED";
         if(!"RENDERER_PREFLIGHT".equals(effectRefusal()))return "MEDIA_WAIT";
         if(lastAdSample!=null && !lastAdSample.playing)return "MEDIA_PAUSED";
-        return textEnabled || audioEnabled?"ACTIVE":"CHANNELS_OFF";}
+        return effectiveChannelsEnabled()?"ACTIVE":"CHANNELS_OFF";}
 
     /** Invalidate callbacks before releasing the same probe, regie, native player and windows. */
     void close(){
