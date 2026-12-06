@@ -13,6 +13,11 @@ import org.json.JSONObject;
 final class SubtitleQualificationFixture {
     /** Build the mixed fixture from an already authorized synthetic test envelope. */
     static byte[] build(byte[] original, boolean styled) throws Exception {
+        return build(original,styled,true);
+    }
+
+    /** Keep the same six TEXT windows and remove AUDIO events and declarations together. */
+    static byte[] build(byte[] original, boolean styled, boolean audio) throws Exception {
         JSONObject profile = new JSONObject(new String(original, StandardCharsets.UTF_8));
         JSONObject track = decode(profile, "trackBase64");
         JSONObject runtime = decode(profile, "runtimeBase64");
@@ -43,18 +48,29 @@ final class SubtitleQualificationFixture {
             if(styled) presentation.put("subtitle",style(i));
             events.put(identity.put("type","TEXT").put("content",new JSONObject().put("text",text)).put("presentation",presentation));
         }
-        events.put(new JSONObject().put("id","audio:1").put("type","AUDIO").put("startMs",53000L)
+        if(audio) events.put(new JSONObject().put("id","audio:1").put("type","AUDIO").put("startMs",53000L)
                 .put("durationMs",audioRow.getLong("durationMs")).put("resourceId",resource.getString("id"))
                 .put("presentation",new JSONObject().put("gain",1)));
-        track.put("events",events).put("resources",new JSONArray().put(resource));
+        track.put("events",events).put("resources",audio?new JSONArray().put(resource):new JSONArray());
+        if(!audio) track.getJSONObject("requirements").put("eventTypes",new JSONArray().put("TEXT"))
+                .put("audioMimes",new JSONArray());
         runtime.put("comments",comments);
         manifest.put("scenes",scenes);
         JSONObject identity=profile.getJSONObject("identity");
         identity.put("snapshotSha256",encode(profile,"trackBase64",track.toString()));
-        String resourceDigest=encode(profile,"resourceManifestBase64",new JSONArray().put(audioRow).toString());
+        String resourceDigest=encode(profile,"resourceManifestBase64",(audio?new JSONArray().put(audioRow):new JSONArray()).toString());
         if(identity.has("resourceManifestSha256"))identity.put("resourceManifestSha256",resourceDigest);
         profile.put("runtimeSha256",encode(profile,"runtimeBase64",runtime.toString()));
         profile.put("manifestSha256",encode(profile,"manifestBase64",manifest.toString()));
+        return profile.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Remove the transport resource list while deliberately keeping the editorial AUDIO event. */
+    static byte[] withoutRequiredResources(byte[] original) throws Exception {
+        JSONObject profile=new JSONObject(new String(original,StandardCharsets.UTF_8));
+        String digest=encode(profile,"resourceManifestBase64","[]");
+        JSONObject identity=profile.getJSONObject("identity");
+        if(identity.has("resourceManifestSha256"))identity.put("resourceManifestSha256",digest);
         return profile.toString().getBytes(StandardCharsets.UTF_8);
     }
 

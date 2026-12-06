@@ -107,7 +107,7 @@ final class PublicCatalogueCandidate {
                 .put("preparedPackageSha256",id.get("snapshotSha256")).put("mediaAdmissionAuthorized",false);
         for(String key:new String[]{"trackBase64","runtimeBase64","runtimeSha256","manifestBase64","manifestSha256","resourceManifestBase64"})legacy.put(key,value.get(key));
         // Channel occupies an INTERNAL pure-codec label only; no grant/account is created or sent.
-        MultimediaDeliveryProfile validated=new MultimediaDeliveryProfile(legacy.toString().getBytes(StandardCharsets.UTF_8));
+        MultimediaDeliveryProfile validated=new MultimediaDeliveryProfile(legacy.toString().getBytes(StandardCharsets.UTF_8),true);
         // v31's Studio ZIP parser expects its INTERNAL content-addressed labels.
         // First verify the exact public documents; then adapt only these labels in a detached copy.
         JSONObject track=new JSONObject(TvFirst008Wire.utf8(validated.trackBytes));
@@ -124,7 +124,7 @@ final class PublicCatalogueCandidate {
         byte[] internal=track.toString().getBytes(StandardCharsets.UTF_8);
         legacy.put("trackBase64",java.util.Base64.getEncoder().encodeToString(internal));
         legacyIdentity.put("snapshotSha256",MultimediaDeliveryProfile.hash(internal));
-        return new MultimediaDeliveryProfile(legacy.toString().getBytes(StandardCharsets.UTF_8));
+        return new MultimediaDeliveryProfile(legacy.toString().getBytes(StandardCharsets.UTF_8),true);
     }
 
     /** Télécharge et valide l'ensemble ; une panne ou session active interdit le commit. */

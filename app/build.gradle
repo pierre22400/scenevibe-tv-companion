@@ -21,6 +21,9 @@ def stabilization005a = providers.gradleProperty("scenevibeStabilization005a").o
 def trackResend001 = providers.gradleProperty("scenevibeTrackResend001").orElse("false").get() == "true"
 // Le profil v49 prolonge exactement l'identité et les origines de la v48 M5.
 def textRendering001 = providers.gradleProperty("scenevibeTextRendering001").orElse("false").get() == "true"
+// v50 keeps the exact M5 profile and installation identity of v49.
+def textOnlyFix = providers.gradleProperty("scenevibeTextOnlyFix").orElse("false").get() == "true"
+if (textOnlyFix && !textRendering001) throw new GradleException("SceneVibe v50 requires the v49 M5 profile")
 if (textRendering001 && !trackResend001) {
     throw new GradleException("SceneVibe TEXT 001 v49 requires the v48 M5 profile")
 }
@@ -411,8 +414,8 @@ androidComponents {
                 output.versionName.set("0.8.2-event-driven-local-track-v44-qualification")
             }
             if (stabilization005a) {
-                output.versionCode.set(textRendering001 ? 49 : trackResend001 ? 48 : 46)
-                output.versionName.set(textRendering001 ? "0.8.2-scenevibe-v49-text-rendering-001" : trackResend001
+                output.versionCode.set(textOnlyFix ? 50 : textRendering001 ? 49 : trackResend001 ? 48 : 46)
+                output.versionName.set(textOnlyFix ? "0.8.2-scenevibe-v50-text-only-fix" : textRendering001 ? "0.8.2-scenevibe-v49-text-rendering-001" : trackResend001
                         ? "0.8.2-scenevibe-v48-track-resend-001"
                         : "0.8.2-scenevibe-v46-stabilisation-005a")
             }

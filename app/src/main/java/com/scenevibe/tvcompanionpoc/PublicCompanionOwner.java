@@ -72,6 +72,31 @@ final class PublicCompanionOwner implements AutoCloseable {
     private PublicLibraryEntry cachedEntry, pendingEntry;
     private long libraryCheckedAt = -1L;
 
+    /** Translate failures to a closed vocabulary. Never log exception text, URLs, IDs or payloads. */
+    static String downloadFailureCode(Exception failure) {
+        String message=failure.getMessage();
+        if(message!=null)switch(message) {
+            case "TEXT_ONLY_RESOURCE_MISMATCH": case "RESOURCE_BUDGET": case "RESOURCE_BYTE_BUDGET":
+            case "PROFILE_BUDGET": case "PUBLIC_PACKAGE_INTEGRITY": case "SOURCE_DOCUMENT_INTEGRITY":
+            case "RESOURCE_MANIFEST_INTEGRITY": case "RESOURCE_MANIFEST_MISMATCH": case "REQUIREMENT_MISMATCH":
+            case "PUBLIC_RELEASE_MISMATCH": case "PUBLIC_SELECTION_MISMATCH": case "PUBLIC_SELECTION_UNAVAILABLE":
+            case "PUBLIC_PAIR_REQUIRED": case "PUBLIC_ACTIVE_SESSION": case "PUBLIC_CACHE_CORRUPT":
+            case "PUBLIC_MP3_INTEGRITY": case "MP3_INTEGRITY": case "AUDIO_RESOURCE_OR_OVERLAP_INVALID":
+            case "INVALID_SUBTITLE_STYLE": case "PUBLIC_PACKAGE_PROFILE": return message;
+            default: break;
+        }
+        if(failure instanceof TvCloudGate.Suspended)return "STANDBY";
+        if(failure instanceof SecurityException)return "PERMISSION_REFUSED";
+        if(failure instanceof org.json.JSONException)return "INVALID_JSON";
+        if(failure instanceof java.io.IOException)return "IO_FAILURE";
+        return "DOWNLOAD_REFUSED";
+    }
+
+    /** Emit at most one fixed-size message per failed acquisition, with no exception attached. */
+    private static void logDownloadFailure(boolean manual,Exception failure) {
+        android.util.Log.w("SceneVibePublic", (manual?"manual":"automatic")+" acquisition "+downloadFailureCode(failure));
+    }
+
     /** Compose le stockage réel et le transport HTTPS déjà configuré, sans compte humain. */
     PublicCompanionOwner(Context context) {
         this(context,identityState(context),new PublicCloudClient.Https(
@@ -233,7 +258,10 @@ final class PublicCompanionOwner implements AutoCloseable {
                 status = playAcquired(ready,true,epoch)
                         ? (BuildConfig.STABILIZATION_005A?"":"Track sélectionnée · attente du média compatible.")
                         : "Track vérifiée et disponible dans les Tracks locales.";
-            } catch (Exception unavailable) { status="Envoi indisponible · actualise la boîte et réessaie."; }
+            } catch (Exception unavailable) {
+                logDownloadFailure(true,unavailable);
+                status="Envoi indisponible · actualise la boîte et réessaie.";
+            }
             finally {
                 if(progress!=null)progress.finish(available);
                 main.post(completed);
@@ -647,6 +675,7 @@ final class PublicCompanionOwner implements AutoCloseable {
                         return;
                     }
                 }
+                logDownloadFailure(false,refused);
                 if(cacheRefused(refused))observePending(binding,PublicLibraryEntry.State.UNAVAILABLE);
                 // Un ensemble installé peut déjà avoir un reçu Cloud dont la réponse s'est perdue.
                 if(!automatic && (acquisition==null || !cache.matches(binding)))
