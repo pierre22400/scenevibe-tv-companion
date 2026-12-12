@@ -76,7 +76,7 @@ public final class PublicCatalogueCandidateTest {
         assertEquals(1,port.receipts);
         port.bytes=SubtitleQualificationFixture.publicConsecutiveText(source,1,3_600_001L);
         command.put("packageSha256",MultimediaDeliveryProfile.hash(port.bytes));
-        refuse(()->candidate.download(binding()));
+        assertThrows(OverlayManifestParser.Invalid.class,()->candidate.download(binding()));
         assertEquals(1,port.commits);
         assertEquals(1,port.receipts);
     }
