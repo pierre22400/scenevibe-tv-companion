@@ -26,6 +26,9 @@ def textOnlyFix = providers.gradleProperty("scenevibeTextOnlyFix").orElse("false
 if (textOnlyFix && !textRendering001) throw new GradleException("SceneVibe v50 requires the v49 M5 profile")
 // La v51 conserve le profil de livraison, le package Android et les données de la v50.
 def publicAdmissionFix = providers.gradleProperty("scenevibePublicAdmissionFix").orElse("false").get() == "true"
+// v52 prolonge le profil M5 v51 avec les fenêtres TEXT longues, sans changer l'identité installée.
+def longText001 = providers.gradleProperty("scenevibeLongText001").orElse("false").get() == "true"
+if (longText001 && !publicAdmissionFix) throw new GradleException("SceneVibe v52 requires the v51 M5 profile")
 def publicAdmissionNativeFixture = providers.gradleProperty("scenevibePublicAdmissionNativeFixture").orElse("false").get() == "true"
 if (publicAdmissionFix && !textOnlyFix) throw new GradleException("SceneVibe v51 requires the v50 M5 profile")
 if (publicAdmissionNativeFixture && (!publicAdmissionFix ||
@@ -424,8 +427,8 @@ androidComponents {
                 output.versionName.set("0.8.2-event-driven-local-track-v44-qualification")
             }
             if (stabilization005a) {
-                output.versionCode.set(publicAdmissionFix ? 51 : textOnlyFix ? 50 : textRendering001 ? 49 : trackResend001 ? 48 : 46)
-                output.versionName.set(publicAdmissionFix ? "0.8.2-scenevibe-v51-public-text-admission" : textOnlyFix ? "0.8.2-scenevibe-v50-text-only-fix" : textRendering001 ? "0.8.2-scenevibe-v49-text-rendering-001" : trackResend001
+                output.versionCode.set(longText001 ? 52 : publicAdmissionFix ? 51 : textOnlyFix ? 50 : textRendering001 ? 49 : trackResend001 ? 48 : 46)
+                output.versionName.set(longText001 ? "0.8.2-scenevibe-v52-long-text" : publicAdmissionFix ? "0.8.2-scenevibe-v51-public-text-admission" : textOnlyFix ? "0.8.2-scenevibe-v50-text-only-fix" : textRendering001 ? "0.8.2-scenevibe-v49-text-rendering-001" : trackResend001
                         ? "0.8.2-scenevibe-v48-track-resend-001"
                         : "0.8.2-scenevibe-v46-stabilisation-005a")
             }

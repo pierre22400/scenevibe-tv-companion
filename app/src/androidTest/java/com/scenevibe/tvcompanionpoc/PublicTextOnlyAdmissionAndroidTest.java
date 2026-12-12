@@ -39,6 +39,9 @@ public final class PublicTextOnlyAdmissionAndroidTest {
     /** Deux interventions personnalisées, même contrat sans aucune dépendance au Space. */
     @Test public void showsTwoConsecutiveStyledCues() throws Exception {exercise(2,30_000L);}
 
+    /** Une seule fenêtre TEXT d’une heure, depuis le paquet téléchargé jusqu’au renderer. */
+    @Test public void showsOneHourTextAndExpiresAtExactMediaEnd() throws Exception {exercise(1,3_600_000L);}
+
     /** Vérifie le transfert réel, le reçu, l'ouverture de service puis la reprise locale sans réseau. */
     private void exercise(int count,long duration) throws Exception {
         assertTrue(BuildConfig.DEBUG && BuildConfig.PUBLIC_ADMISSION_NATIVE_FIXTURE && BuildConfig.STABILIZATION_005A);
@@ -91,6 +94,7 @@ public final class PublicTextOnlyAdmissionAndroidTest {
             assertNotNull(ready);
             assertEquals(count,ready.track.calendar.events().size());
             assertEquals(count,ready.track.originalManifest.scenes.size());
+            assertTrue(ready.track.calendar.events().stream().allMatch(event->event.durationMs()==duration));
             assertTrue(ready.track.originalManifest.scenes.stream().allMatch(s->s.elements.get(0).subtitle!=null));
             assertTrue(ready.track.audio.isEmpty());
             assertTrue(ready.profile.resources.isEmpty());
@@ -129,12 +133,14 @@ public final class PublicTextOnlyAdmissionAndroidTest {
     /** Observe une vraie MediaSession Android, le calendrier, le renderer et le détachement avant tout arrêt. */
     private void playToExpiry(int count,long duration,String phase) throws Exception {
         MediaSession[] media={null};
+        long end=count*duration;
+        boolean longWindow=duration==3_600_000L;
         instrument.runOnMainSync(()->{
             MediaSession session=new MediaSession(target,"Banc local TEXT only");
             media[0]=session;
             session.setMetadata(new MediaMetadata.Builder()
                     .putString(MediaMetadata.METADATA_KEY_MEDIA_ID,"amzn1.dv.gti.baecadcc-c3ef-42a3-bce0-c241adaa992e")
-                    .putLong(MediaMetadata.METADATA_KEY_DURATION,120_000L).build());
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION,longWindow?5_884_768L:120_000L).build());
             playback(session,false);
             session.setActive(true);
         });
@@ -150,7 +156,15 @@ public final class PublicTextOnlyAdmissionAndroidTest {
                 assertTrue(TvFirst009TextServiceOwner.multimediaAvailability().contains("Restitution en cours"));
                 report(count,phase+"_SCENE_RENDERER_WINDOW_ATTACHED ordinal="+index);
             }
-            long end=count*duration;
+            if(longWindow){
+                // Conserve la fenêtre en cours et accélère seulement l'horloge de la MediaSession synthétique.
+                instrument.runOnMainSync(()->media[0].setPlaybackState(new PlaybackState.Builder()
+                        .setState(PlaybackState.STATE_PLAYING,end-4_000L,1f,SystemClock.elapsedRealtime()).build()));
+                await(()->TvFirst009TextServiceOwner.status().positionMs>=end-4_000L
+                        && TvFirst009TextServiceOwner.status().positionMs<end
+                        && TvFirst009TextServiceOwner.multimediaTextAttached(),"Fenêtre TEXT disparue avant la fin d’une heure");
+                report(count,phase+"_LONG_WINDOW_PRESENT_NEAR_END");
+            }
             await(()->!TvFirst009TextServiceOwner.multimediaTextAttached() && TvFirst009TextServiceOwner.status().positionMs>=end,
                     "La dernière fenêtre subsiste après l’échéance MEDIA");
             assertTrue(TvFirst009TextServiceOwner.multimediaActive());

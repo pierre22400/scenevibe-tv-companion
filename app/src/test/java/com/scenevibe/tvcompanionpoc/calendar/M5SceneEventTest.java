@@ -67,8 +67,9 @@ public final class M5SceneEventTest {
     @Test
     public void positiveDurationCeilingIsExact() {
         assertEquals(1, new SceneEvent("tiny", 0, 1).durationMs());
-        assertEquals(60_000, new SceneEvent("max", 0, 60_000).durationMs());
-        for (long duration : new long[]{60_001, Long.MAX_VALUE}) {
+        assertEquals(60_000, new SceneEvent("short", 0, 60_000).durationMs());
+        assertEquals(3_600_000L, new SceneEvent("max", 0, 3_600_000L).durationMs());
+        for (long duration : new long[]{3_600_001L, Long.MAX_VALUE}) {
             assertThrows(IllegalArgumentException.class, () -> new SceneEvent("id", 0, duration));
         }
     }

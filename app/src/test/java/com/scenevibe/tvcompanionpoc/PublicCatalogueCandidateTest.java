@@ -63,6 +63,24 @@ public final class PublicCatalogueCandidateTest {
     }
     /** La nouvelle enveloppe réutilise vraiment le parseur Studio et ses six événements. */
     @Test public void completePublicPackageReusesOriginalParsers() throws Exception {var p=candidate.download(binding());assertEquals(6,p.track.calendar.events().size());assertEquals(3,p.track.audio.size());assertEquals(1,port.commits);assertEquals(1,port.receipts);}
+    /** Télécharge un TEXT d'une heure sans octets AUDIO et refuse le dépassement sans reçu. */
+    @Test public void admitsOneHourTextAndRejectsOversizeWindow() throws Exception {
+        byte[] source=port.bytes.clone();
+        port.bytes=SubtitleQualificationFixture.publicConsecutiveText(source,1,3_600_000L);
+        command.put("packageSha256",MultimediaDeliveryProfile.hash(port.bytes));
+        var admitted=candidate.download(binding());
+        assertEquals(3_600_000L,admitted.track.calendar.events().get(0).durationMs());
+        assertEquals(3_600_000L,admitted.track.originalManifest.scenes.get(0).durationMs);
+        assertTrue(admitted.track.audio.isEmpty());
+        assertEquals(1,port.commits);
+        assertEquals(1,port.receipts);
+        port.bytes=SubtitleQualificationFixture.publicConsecutiveText(source,1,3_600_001L);
+        command.put("packageSha256",MultimediaDeliveryProfile.hash(port.bytes));
+        refuse(()->candidate.download(binding()));
+        assertEquals(1,port.commits);
+        assertEquals(1,port.receipts);
+    }
+
     /** L'activation Web ne requiert aucun deuxième consentement local. */
     @Test public void currentCacheAppliesPreferencesWithoutLocalConfirmation() throws Exception {var p=candidate.download(binding());candidate.arm(p,true,true);assertTrue(port.preferences);}
     /** Une possession étrangère ne devient jamais un binding public valide. */

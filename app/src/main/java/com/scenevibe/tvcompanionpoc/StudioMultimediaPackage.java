@@ -3,6 +3,7 @@ package com.scenevibe.tvcompanionpoc;
 import com.scenevibe.tvcompanionpoc.audio.AudioEvent;
 import com.scenevibe.tvcompanionpoc.calendar.MediaCalendar;
 import com.scenevibe.tvcompanionpoc.calendar.SceneEvent;
+import com.scenevibe.tvcompanionpoc.calendar.TimedTextWindow;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
@@ -156,7 +157,8 @@ final class StudioMultimediaPackage {
         for(int i=0;i<events.length();i++) {
             JSONObject event=events.getJSONObject(i); String id=event.getString("id"), type=event.getString("type");
             long start=integer(event,"startMs"), duration=integer(event,"durationMs");
-            require(eventIds.add(id) && start>=previous && duration>0 && duration<=60_000 && start<=integer(target,"horizonMs")-duration,"EVENT_ORDER_OR_WINDOW_INVALID"); previous=start; eventTypes.add(type);
+            long limit="TEXT".equals(type)?TimedTextWindow.MAX_DURATION_MS:60_000L;
+            require(eventIds.add(id) && start>=previous && duration>0 && duration<=limit && start<=integer(target,"horizonMs")-duration,"EVENT_ORDER_OR_WINDOW_INVALID"); previous=start; eventTypes.add(type);
             if("TEXT".equals(type)) {
                 JSONObject expected=originals.get(id);
                 require(expected!=null && integer(expected,"startMs")==start && integer(expected,"durationMs")==duration

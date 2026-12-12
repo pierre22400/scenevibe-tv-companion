@@ -13,7 +13,7 @@ public final class SceneEvent {
     /** Validate the bounded temporal value without normalizing its identifier. */
     public SceneEvent(String eventId, long startMs, long durationMs) {
         if (eventId == null || eventId.isEmpty() || eventId.length() > 128
-                || startMs < 0 || startMs > 43_200_000L || durationMs > 60_000L) {
+                || startMs < 0 || startMs > 43_200_000L || durationMs > TimedTextWindow.MAX_DURATION_MS) {
             throw new IllegalArgumentException("Invalid scene event");
         }
         this.eventId = eventId;
