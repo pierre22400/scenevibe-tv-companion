@@ -1,6 +1,7 @@
 package com.scenevibe.tvcompanionpoc;
 
 import android.graphics.Bitmap;
+import com.scenevibe.tvcompanionpoc.calendar.TimedTextWindow;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
@@ -58,11 +59,12 @@ final class TrackParser {
             if(item==null)throw new Invalid("invalid_track_comment","Each comments item must be an object");
             String id=item.optString("id", "").trim(), text=item.optString("text", "").trim();
             long startMs=item.optLong("startMs",-1L), durationMs=item.optLong("durationMs",-1L);
+            JSONObject mediaJson=item.optJSONObject("media");
+            long maxDurationMs=mediaJson==null?TimedTextWindow.MAX_DURATION_MS:60_000L;
             if(id.isEmpty()||id.length()>128||!ids.add(id)||text.isEmpty()||text.length()>1000
-                    ||startMs<0||startMs>MAX_START_MS||durationMs<1000||durationMs>60000)
+                    ||startMs<0||startMs>MAX_START_MS||durationMs<1000||durationMs>maxDurationMs)
                 throw new Invalid("invalid_track_comment","Invalid or duplicate id, text, startMs or durationMs");
             Bitmap mediaBitmap=null;
-            JSONObject mediaJson=item.optJSONObject("media");
             if(mediaJson!=null)mediaBitmap=decoder.decode(mediaJson);
             events.add(new ScheduledTrack.Event(id,text,startMs,durationMs,mediaBitmap));
         }

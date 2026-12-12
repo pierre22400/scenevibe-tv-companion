@@ -44,6 +44,9 @@ jobs:
         # by all JVM tests below and by the native differential/durability jobs.
         run: python3 -B -m unittest discover -s tests -p test_poc_contract.py -v
       - name: Build, lint and run the full current JVM regression suite
+        env:
+          # Maven Central's canonical endpoint for Robolectric's SDK artifacts.
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
         run: gradle --no-daemon --max-workers=2 :app:assembleDebug :app:assembleRelease :app:lintDebug :app:lintRelease :app:testDebugUnitTest --stacktrace
       - name: Retained M4/M5 suites, frozen fixtures and raw differential evidence
         run: python3 -B .github/scripts/m4-phase-a-test-summary.py

@@ -17,7 +17,7 @@ adb shell svc wifi disable
 adb shell cmd notification allow_listener "$app/.MediaSessionAccessService"
 adb logcat -c
 trap 'adb logcat -d -v threadtime -s SceneVibePublic:I SceneVibeRuntime:I > "$proof/public-admission-logcat.txt"' EXIT
-adb shell am instrument -w -r -e class "$app.PublicTextOnlyAdmissionAndroidTest" "$app.test/androidx.test.runner.AndroidJUnitRunner" |
+adb shell am instrument -w -r -e class "$app.PublicTextOnlyAdmissionAndroidTest#showsThreeConsecutiveStyledCues,$app.PublicTextOnlyAdmissionAndroidTest#showsTwoConsecutiveStyledCues" "$app.test/androidx.test.runner.AndroidJUnitRunner" |
   tr -d '\r' | tee "$proof/public-admission-emulator.log"
 grep -Fqx 'OK (2 tests)' "$proof/public-admission-emulator.log"
 for n in 2 3; do
