@@ -165,7 +165,7 @@ final class StudioMultimediaPackage {
                         && expected.getString("text").equals(event.getJSONObject("content").getString("text")),"ORIGINAL_TEXT_CHANGED");
                 SubtitleStyle style=SubtitleStyle.read(event.optJSONObject("presentation"));
                 if(style!=null)styles.put(id,style);
-                textIds.add(id); calendar.add(new SceneEvent(id,start,duration));
+                textIds.add(id); calendar.add(SceneEvent.forTimedText(id,start,duration));
             } else if("AUDIO".equals(type)) {
                 String resourceId=event.getString("resourceId"); double gain=event.getJSONObject("presentation").getDouble("gain");
                 require(durations.containsKey(resourceId) && durations.get(resourceId)==duration && start>=audioEnd

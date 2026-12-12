@@ -34,7 +34,8 @@ final class VideoPreparedState implements InstallationHandler.PreparedState {
         Map<String,ScheduledTrack.Event> index=new HashMap<>();
         for (ScheduledTrack.Event event:track.comments) {
             if (textOnly&&event.mediaBitmap!=null) throw new IllegalArgumentException("Invalid prepared Video state");
-            events.add(new SceneEvent(event.id,event.startMs,event.durationMs));
+            events.add(event.mediaBitmap==null ? SceneEvent.forTimedText(event.id,event.startMs,event.durationMs)
+                    : new SceneEvent(event.id,event.startMs,event.durationMs));
             index.put(event.id,event);
         }
         this.track=track;this.manifest=manifest;

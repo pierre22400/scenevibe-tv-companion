@@ -72,6 +72,10 @@ public final class PublicCatalogueCandidateTest {
         assertEquals(3_600_000L,admitted.track.calendar.events().get(0).durationMs());
         assertEquals(3_600_000L,admitted.track.originalManifest.scenes.get(0).durationMs);
         assertTrue(admitted.track.audio.isEmpty());
+        var envelope=new JSONObject(TvFirst008Wire.utf8(port.bytes));
+        var legacy=VideoRuntimePreparation.parseRuntime(TvFirst008Wire.utf8(
+                java.util.Base64.getDecoder().decode(envelope.getString("runtimeBase64"))));
+        assertEquals(3_600_000L,VideoPreparedState.compatibility(legacy,null).calendar.events().get(0).durationMs());
         assertEquals(1,port.commits);
         assertEquals(1,port.receipts);
         port.bytes=SubtitleQualificationFixture.publicConsecutiveText(source,1,3_600_001L);
